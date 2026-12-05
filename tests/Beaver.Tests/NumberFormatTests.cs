@@ -21,6 +21,14 @@ public class NumberFormatTests
     [InlineData(-1500, "-1.50K")]
     public void Formats(double value, string expected) => Assert.Equal(expected, NumberFormat.Format(value));
 
+    [Theory]
+    [InlineData(0, "$0.00")]
+    [InlineData(33.629, "$33.62")]
+    [InlineData(999.999, "$999.99")]
+    [InlineData(1234, "$1.23K")]
+    [InlineData(-5.5, "-$5.50")]
+    public void FormatsMoney(double value, string expected) => Assert.Equal(expected, NumberFormat.Money(value));
+
     [Fact]
     public void HugeNumbersUseScientific() => Assert.Equal("1.00e40", NumberFormat.Format(1e40));
 

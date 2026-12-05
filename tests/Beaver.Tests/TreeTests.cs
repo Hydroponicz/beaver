@@ -291,4 +291,68 @@ public class TreeTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void Selling_A_Log_Pays_And_Removes_It()
+    {
+        var (sim, tree) = MakeTree();
+        sim.Execute(new ForceFellCommand(tree.Id, 0.5f, 0f));
+        var log = tree.Pieces.Single(p => !p.IsStump);
+        double expected = LogPricing.Value(tree, log);
+        Assert.True(expected > 0);
+
+        sim.Execute(new SellLogCommand(tree.Id, log.Start));
+        sim.Execute(new SellLogCommand(tree.Id, log.Start)); // already sold: ignored
+        var events = new List<SimEvent>();
+        sim.DrainEvents(events);
+
+        Assert.Equal(expected, sim.State.Money, 2);
+        Assert.Single(events.OfType<LogSold>());
+        Assert.DoesNotContain(tree.Pieces, p => !p.IsStump);
+        Assert.Single(tree.Pieces); // the stump stays
+    }
+
+    [Fact]
+    public void Limbed_Logs_Are_Worth_More_And_Stumps_Cannot_Be_Sold()
+    {
+        var (simA, a) = MakeTree();
+        var (simB, b) = MakeTree();
+        simA.Execute(new ForceFellCommand(a.Id, 0.5f, 0f));
+        simB.Execute(new ForceFellCommand(b.Id, 0.5f, 0f));
+        foreach (var br in b.AllBranches()) simB.Execute(new LimbCommand(b.Id, br.Index));
+        var logA = a.Pieces.Single(p => !p.IsStump);
+        var logB = b.Pieces.Single(p => !p.IsStump);
+        Assert.True(LogPricing.Value(b, logB) > LogPricing.Value(a, logA));
+
+        simA.Execute(new SellLogCommand(a.Id, 0)); // the stump
+        Assert.Equal(0, simA.State.Money);
+    }
+
+    [Fact]
+    public void Standing_Trees_Cannot_Be_Sold()
+    {
+        var (sim, tree) = MakeTree();
+        sim.Execute(new SellLogCommand(tree.Id, 0));
+        Assert.Equal(0, sim.State.Money);
+        Assert.Single(tree.Pieces);
+    }
+
+    [Fact]
+    public void Log_Poses_Survive_Save_Load()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "beaver-pose-" + Guid.NewGuid());
+        try
+        {
+            var (sim, tree) = MakeTree();
+            sim.Execute(new ForceFellCommand(tree.Id, 0.5f, 0f));
+            var log = tree.Pieces.Single(p => !p.IsStump);
+            var pose = new LogPose(1, 2, 3, 0, 0.7071f, 0, 0.7071f);
+            sim.Execute(new SetLogPosesCommand(new[] { (tree.Id, log.Start, pose) }));
+            var saves = new SaveSystem(dir);
+            saves.Save("p", sim.State, "test");
+            var loaded = saves.Load("p").State.Trees[0].Pieces.Single(p => !p.IsStump);
+            Assert.Equal(pose, loaded.Pose);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

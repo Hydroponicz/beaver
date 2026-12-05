@@ -106,6 +106,11 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Sell area** near camp: logs put inside are sold **instantly** for cash. Later: log trucks haul to selling points (NPC or player-driven). Drag distance grows as the forest near camp is cleared, which is the natural motivation for trucks/roads.
   - **No regrowth yet.** Undecided between procedural maps + replanting vs. map reset + prestige.
   - **Starting area is sparse**; the forest gets denser further out. Pulls players deeper, and later toward roads and elevation (cable yarders).
+- 2026-12-05 — M2 part 1 built (drag + log yard + money):
+  - Dragging is **press Interact to grab, press again to let go** (not hold): holding a button for a long drag is tiring, and on a gamepad it ties up a thumb needed for the sticks. Axe/Primary also lets go. You grab the nearer **end**; it is lifted a little and pulled on a springy rope, so the log trails behind you and can still roll. Heavier logs slow you (down to 45% at 900 kg; a 10 m pine is ~390 kg → 76%). Rope snaps if stretched past 3.2 m (e.g. log snagged on a stump).
+  - **Log yard** 14 m behind spawn (8×6 m dirt patch, sign). A log is sold as soon as its center of mass is inside. Pay = volume × species price (pine $40/m³, birch $60/m³), unlimbed × 0.6. A 10 m pine log ≈ $30 limbed / $18 unlimbed.
+  - Money shows top-right, counts up and pops on income; sales show a floating "+$" (green = limbed) and a cash sound.
+  - Lying logs are saved (position/rotation) and come back on load.
 - 2026-12-05 — Idea for ~1.0 (with day/night): players build homes/sleeping quarters at their operation to skip the night.
 
 ## Open questions

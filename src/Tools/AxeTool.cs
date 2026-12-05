@@ -92,7 +92,7 @@ public partial class AxeTool : Node3D
     {
         float dt = (float)delta;
         bool blocked = Game.Instance.GameplayInputBlocked;
-        bool wantSwing = !blocked && Godot.Input.IsActionPressed(Actions.Primary)
+        bool wantSwing = !blocked && !_player.Dragger.IsDragging && Godot.Input.IsActionPressed(Actions.Primary)
                          && (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured || InputDevices.Instance.Kind == InputDeviceKind.Gamepad);
 
         UpdateTarget();

@@ -1,6 +1,6 @@
 // First-time hints. Each shows once (tracked in the hints.seen setting; `hints.reset` shows them again).
 // {action_name} becomes that action's button for the current device, e.g. {primary} → LMB / R2.
-// "until": the hint stays until the player has done it (notched, felled, branch_cut, limbed), up to "maxSeconds".
+// "until": the hint stays until the player has done it (notched, felled, branch_cut, limbed, dragged, sold), up to "maxSeconds".
 // Without "until", a hint stays long enough to read (hints.read_speed).
 {
   "hints": [
@@ -10,6 +10,8 @@
     { "id": "fell_directed",                   "text": "Perfect fell! Notch + back cut = you choose where it lands." },
     { "id": "limb",     "until": "branch_cut", "text": "Chop the branches off the fallen tree (limbing). Limbed logs are worth more." },
     { "id": "guide_off",                       "text": "You've got the hang of felling! The guide arrows are off now. Turn them back on any time with guide.felling 2 (settings menu later)." },
+    { "id": "drag",     "until": "dragged",    "text": "Press [{interact}] on a lying log to drag it by the end. Press again to let go." },
+    { "id": "sell",     "until": "sold",       "text": "Drag logs into the LOG YARD behind camp to sell them. Limbed logs pay more!" },
     { "id": "limbed",                          "text": "Limbed! Chop across the log to cut it shorter, and walk into logs to roll them out of the way." }
   ]
 }

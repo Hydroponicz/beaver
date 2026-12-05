@@ -42,7 +42,7 @@ Add after `--` in the editor's run arguments or on the command line:
 - `--console`: enable the console in exported builds
 - `--exec="give money 1M; noclip"`: run commands right after startup
 
-## Current commands (M0–M1)
+## Current commands (M0–M2)
 | Area | Commands |
 |---|---|
 | Console | `help`, `cvars`, `find`, `echo`, `clear`, `set`, `reset`, `toggle`, `alias`, `unalias`, `exec`, `bind`, `unbind`, `binds`, `delay`, `con.open`, `con.close`, `quick.reload` |
@@ -60,6 +60,8 @@ Add after `--` in the editor's run arguments or on the command line:
 | Axe | `axe.swing`, `axe.debug`; vars `axe.*` (windup, strike, recover, hitstop, hitstop_global, reach, power, move_mult, assist_mouse, assist_pad, shake, fov_kick, rumble) |
 | FX / audio | `fx.test`; vars `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `fx.max_branches`, `fx.branch_life`, `fx.branch_pop`, `audio.volume` (0–1), `audio.mute`, `audio.chop_pitch_var`; aliases `mute` (toggle), `quiet` (20%), `loud` (80%). Tip: `bind m mute` |
 | Camera extras | `lookat x y z`; vars `cam.shake`, `cam.shake_angle`, `cam.shake_decay` |
+| Dragging logs | `drag.status` (mass, position, contacts), `drag.release`, `drag.grab [near\|butt\|top]` (walks you to the nearest log and grabs it); vars `drag.*` (reach, hold = rope length, lift, stiffness, damping, max_force, break, heavy, slowest, end_inset) |
+| Selling | `sell.tp` (go to the log yard), `sell.prices` (value of every lying log), `sell.all` (cheat: sell all logs now); vars `sell.enabled`, `econ.price_mult`, `econ.unlimbed_mult` |
 | Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` |
 
 ## Adding commands to a new feature (rule: every feature does this)

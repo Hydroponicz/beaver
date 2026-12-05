@@ -1,4 +1,6 @@
+using Beaver.Core;
 using Beaver.Input;
+using Beaver.Sim;
 using Beaver.Player;
 using Godot;
 
@@ -13,9 +15,16 @@ public partial class Hud : CanvasLayer
     private Label _prompt = null!;
     private Label _flash = null!;
     private Tween? _flashTween;
+    private Label _money = null!;
+    private double _moneyShown;
+    private Tween? _moneyTween;
 
     public override void _EnterTree() => Instance = this;
-    public override void _ExitTree() { if (Instance == this) Instance = null; }
+    public override void _ExitTree()
+    {
+        if (Instance == this) Instance = null;
+        Game.Instance.Events.Unsubscribe<MoneyChanged>(OnMoneyChanged);
+    }
 
     public override void _Ready()
     {
@@ -44,6 +53,17 @@ public partial class Hud : CanvasLayer
         _flash.Modulate = new Color(1, 1, 1, 0);
         root.AddChild(_flash);
 
+        // Money, top-right. Counts up toward the real value and pops on income.
+        _money = MakeLabel(30);
+        _money.HorizontalAlignment = HorizontalAlignment.Right;
+        _money.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        _money.GrowHorizontal = Control.GrowDirection.Begin;
+        _money.Position = new Vector2(-24, 18);
+        _money.AddThemeColorOverride("font_color", new Color("F2D16B"));
+        root.AddChild(_money);
+        _moneyShown = Game.Instance.Sim.State.Money;
+        Game.Instance.Events.Subscribe<MoneyChanged>(OnMoneyChanged);
+
         root.AddChild(new Hints { Name = "Hints" });
     }
 
@@ -61,8 +81,23 @@ public partial class Hud : CanvasLayer
         return l;
     }
 
+    private void OnMoneyChanged(MoneyChanged e)
+    {
+        if (e.Current <= e.Previous) return;
+        _money.PivotOffset = new Vector2(_money.Size.X, _money.Size.Y * 0.5f);
+        _moneyTween?.Kill();
+        _moneyTween = CreateTween();
+        _money.Scale = Vector2.One * 1.3f;
+        _moneyTween.TweenProperty(_money, "scale", Vector2.One, 0.35f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    }
+
     public override void _Process(double delta)
     {
+        double money = Game.Instance.Sim.State.Money;
+        // Count-up: close most of the gap quickly, then snap.
+        _moneyShown = System.Math.Abs(money - _moneyShown) < 0.01 ? money : _moneyShown + (money - _moneyShown) * (1 - System.Math.Exp(-8 * delta));
+        _money.Text = NumberFormat.Money(_moneyShown);
+
         bool blocked = Game.Instance.GameplayInputBlocked;
         var axe = PlayerController.Local?.Axe;
         bool hasTarget = !blocked && axe?.Target != null;
@@ -73,10 +108,20 @@ public partial class Hud : CanvasLayer
         _reticle.Position = (GetViewport().GetVisibleRect().Size - _reticle.Size) * 0.5f;
         _reticle.Modulate = hasTarget ? new Color("F2B544") : Colors.White;
 
-        _prompt.Visible = hasTarget;
-        if (hasTarget)
+        var dragger = PlayerController.Local?.Dragger;
+        string text = "";
+        if (!blocked && dragger?.IsDragging == true)
+            text = $"[{InputPrompts.For(Actions.Interact)}] Let go";
+        else if (!blocked)
         {
-            _prompt.Text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";
+            if (hasTarget) text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";
+            if (dragger?.Candidate != null) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Drag";
+        }
+        _prompt.Visible = text.Length > 0;
+        if (_prompt.Visible)
+        {
+            _prompt.Text = text;
+            _prompt.ResetSize();
             var vp = GetViewport().GetVisibleRect().Size;
             _prompt.Position = new Vector2((vp.X - _prompt.Size.X) * 0.5f, vp.Y * 0.5f + 28f);
         }

@@ -35,12 +35,16 @@ public partial class PlayerController : CharacterBody3D
 
     public CameraRig Rig { get; private set; } = null!;
     public Beaver.Tools.AxeTool Axe { get; private set; } = null!;
+    public Beaver.Tools.LogDragger Dragger { get; private set; } = null!;
 
     /// <summary>Set by tools while in use: the body turns to face where the camera looks.</summary>
     public bool FaceCamera { get; set; }
 
     /// <summary>Movement speed multiplier (tools slow you while swinging).</summary>
     public float SpeedMultiplier { get; set; } = 1f;
+
+    /// <summary>Movement speed multiplier from dragging a heavy log.</summary>
+    public float DragSpeedMultiplier { get; set; } = 1f;
 
     /// <summary>Roughly chest height: origin for tool reach checks.</summary>
     public Vector3 Chest => GlobalPosition + Vector3.Up * 1.2f;
@@ -70,6 +74,8 @@ public partial class PlayerController : CharacterBody3D
 
         Axe = new Beaver.Tools.AxeTool { Name = "Axe" };
         AddChild(Axe);
+        Dragger = new Beaver.Tools.LogDragger { Name = "Dragger" };
+        AddChild(Dragger);
 
         Rig = new CameraRig { Name = "CameraRig" };
         Rig.Init(this, GetRid());
@@ -128,7 +134,7 @@ public partial class PlayerController : CharacterBody3D
         }
 
         bool sprinting = !blocked && Godot.Input.IsActionPressed(Actions.Sprint);
-        float speed = (sprinting ? SprintSpeed.Value : WalkSpeed.Value) * SpeedMultiplier;
+        float speed = (sprinting ? SprintSpeed.Value : WalkSpeed.Value) * SpeedMultiplier * DragSpeedMultiplier;
 
         // Timers for forgiving jumps.
         _coyoteTimer = IsOnFloor() ? CoyoteTime.Value : _coyoteTimer - dt;

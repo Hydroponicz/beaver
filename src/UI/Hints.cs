@@ -51,6 +51,7 @@ public partial class Hints : Control
         events.Unsubscribe<TreeFelled>(OnFelled);
         events.Unsubscribe<PieceLimbed>(OnLimbed);
         events.Unsubscribe<BranchCut>(OnBranchCut);
+        Game.Instance.Events.Unsubscribe<LogSold>(OnSold);
     }
 
     public override void _Ready()
@@ -77,6 +78,7 @@ public partial class Hints : Control
         events.Subscribe<TreeFelled>(OnFelled);
         events.Subscribe<PieceLimbed>(OnLimbed);
         events.Subscribe<BranchCut>(OnBranchCut);
+        events.Subscribe<LogSold>(OnSold);
     }
 
     private void Load()
@@ -134,7 +136,10 @@ public partial class Hints : Control
         Complete("felled");
         Show(e.Directed ? "fell_directed" : "fell_toward");
         Show("limb");
+        Show("drag");
     }
+
+    private void OnSold(LogSold e) => Complete("sold");
 
     private void OnBranchCut(BranchCut e) { if (e.PlayerId == Simulation.LocalPlayerId) Complete("branch_cut"); }
 

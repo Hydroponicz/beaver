@@ -104,6 +104,11 @@ public partial class Game : Node
     }
 
     /// <summary>Publishes pending simulation events now (call after Sim.Execute for same-frame feedback).</summary>
+    /// <summary>Raised right before the world is saved, so presentation-owned state (e.g. where logs lie) can be written to the sim.</summary>
+    public event System.Action? BeforeSave;
+
+    public void RaiseBeforeSave() => BeforeSave?.Invoke();
+
     public void PumpSimEvents()
     {
         _eventBuffer.Clear();

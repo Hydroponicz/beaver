@@ -15,6 +15,15 @@ public static class NumberFormat
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    /// <summary>Money for display: "$33.62" below a thousand (cents truncated), then "$1.23K" style.</summary>
+    public static string Money(double value)
+    {
+        string sign = value < 0 ? "-" : "";
+        double abs = Math.Abs(value);
+        if (abs < 1000) return sign + "$" + (Math.Floor(abs * 100 + 1e-9) / 100).ToString("0.00", Inv);
+        return sign + "$" + Format(abs);
+    }
+
     /// <summary>Formats with ~3 significant digits and a suffix: 1.23K, 45.6M, 789B.</summary>
     public static string Format(double value)
     {

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 
@@ -189,5 +190,34 @@ public sealed record LimbCommand(int TreeId, int BranchIndex) : ISimCommand
         tree.CutBranches.Add(BranchIndex);
         ctx.Emit(new BranchCut(TreeId, BranchIndex, piece.Start, ctx.PlayerId));
         if (tree.IsLimbed(piece)) ctx.Emit(new PieceLimbed(TreeId, piece.Start, ctx.PlayerId));
+    }
+}
+
+/// <summary>Sell a log (dropped in a sell area). Pays its value and removes it from the world.</summary>
+public sealed record SellLogCommand(int TreeId, int PieceStart) : ISimCommand
+{
+    public void Execute(SimContext ctx)
+    {
+        var tree = ctx.State.Trees.Find(t => t.Id == TreeId);
+        var piece = tree?.Pieces.Find(p => p.Start == PieceStart && !p.IsStump);
+        if (tree == null || piece == null || tree.State != TreeState.Felled) return;
+        double value = LogPricing.Value(tree, piece);
+        bool limbed = tree.IsLimbed(piece);
+        tree.Pieces.Remove(piece);
+        Economy.AddMoney(ctx, value, "sell_log");
+        ctx.Emit(new LogSold(TreeId, PieceStart, value, limbed, ctx.PlayerId));
+    }
+}
+
+/// <summary>Record where logs lie (sent before saving; in co-op the host's physics is authoritative).</summary>
+public sealed record SetLogPosesCommand(IReadOnlyList<(int TreeId, int PieceStart, LogPose Pose)> Poses) : ISimCommand
+{
+    public void Execute(SimContext ctx)
+    {
+        foreach (var (treeId, start, pose) in Poses)
+        {
+            var piece = ctx.State.Trees.Find(t => t.Id == treeId)?.Pieces.Find(p => p.Start == start && !p.IsStump);
+            if (piece != null) piece.Pose = pose;
+        }
     }
 }
