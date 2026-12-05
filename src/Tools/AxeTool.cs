@@ -179,7 +179,8 @@ public partial class AxeTool : Node3D
         if (target is { } t)
         {
             _hitThisSwing = true;
-            Game.Instance.Sim.Execute(new ChopCommand(t.TreeId, t.Height, t.Angle, Power.Value), Simulation.LocalPlayerId);
+            ISimCommand cmd = t.IsBranch ? new LimbCommand(t.TreeId, t.Branch) : new ChopCommand(t.TreeId, t.Height, t.Angle, Power.Value);
+            Game.Instance.Sim.Execute(cmd, Simulation.LocalPlayerId);
             Game.Instance.PumpSimEvents(); // visuals/sound react this frame
             LocalFeedback(t);
             Begin(Phase.Stuck, _pivot.Quaternion);
@@ -194,6 +195,14 @@ public partial class AxeTool : Node3D
     /// <summary>Feedback only the swinging player feels (others see chips/wobble via events).</summary>
     private void LocalFeedback(ChopTarget t)
     {
+        if (t.IsBranch)
+        {
+            // Lighter, snappier than a trunk hit: limbing is about rhythm.
+            CameraRig.Current?.AddTrauma(HitShake.Value * 0.6f);
+            CameraRig.Current?.KickFov(HitFovKick.Value * 0.6f);
+            Rumble.Play(0.25f * RumbleStrength.Value, 0.3f * RumbleStrength.Value, 0.08f);
+            return;
+        }
         var lastHit = LastLocalHit;
         float quality = lastHit?.Quality == HitQuality.Normal ? 1f : 1.4f;
         CameraRig.Current?.AddTrauma(HitShake.Value * quality);
@@ -240,7 +249,7 @@ public partial class AxeTool : Node3D
         string ray = hit.Count == 0 ? "ray hits nothing within 20m"
             : $"ray hits {hit["collider"].AsGodotObject()} at {hit["position"].AsVector3():F2} (dist from chest {hit["position"].AsVector3().DistanceTo(p.Chest):0.00}m, reach {Reach.Value}m)";
         var t = p.Axe.Target;
-        return $"camera {from:F2} dir {dir:F2}\nplayer {p.GlobalPosition:F2}\n{ray}\ntarget: {(t is { } tt ? $"tree #{tt.TreeId} piece {tt.PieceStart} h={tt.Height:0.00} angle={Mathf.RadToDeg(tt.Angle):0}°" : "none")}";
+        return $"camera {from:F2} dir {dir:F2}\nplayer {p.GlobalPosition:F2}\n{ray}\ntarget: {(t is { } tt ? $"tree #{tt.TreeId} piece {tt.PieceStart} {(tt.IsBranch ? $"branch {tt.Branch}" : $"h={tt.Height:0.00} angle={Mathf.RadToDeg(tt.Angle):0}°")}" : "none")}";
     }
 
     [ConCommand("axe.swing", "Swing once (for testing without input)")]
@@ -250,6 +259,6 @@ public partial class AxeTool : Node3D
         if (axe == null) return "No player.";
         if (axe._phase != Phase.Idle) return "Already swinging.";
         axe.Begin(Phase.Windup, Pose(RaisedPose));
-        return axe.Target is { } t ? $"Swinging at tree #{t.TreeId} (h={t.Height:0.00}m)" : "Swinging at nothing.";
+        return axe.Target is { } t ? $"Swinging at tree #{t.TreeId} ({(t.IsBranch ? $"branch {t.Branch}" : $"h={t.Height:0.00}m")})" : "Swinging at nothing.";
     }
 }

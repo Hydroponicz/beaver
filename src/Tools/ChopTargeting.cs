@@ -4,8 +4,11 @@ using Godot;
 
 namespace Beaver.Tools;
 
-/// <summary>What the axe would hit right now.</summary>
-public readonly record struct ChopTarget(int TreeId, int PieceStart, Vector3 Point, Vector3 Normal, float Height, float Angle, Node3D Frame);
+/// <summary>What the axe would hit right now. Branch &gt;= 0 means a branch (limbing) instead of the trunk.</summary>
+public readonly record struct ChopTarget(int TreeId, int PieceStart, Vector3 Point, Vector3 Normal, float Height, float Angle, Node3D Frame, int Branch = -1)
+{
+    public bool IsBranch => Branch >= 0;
+}
 
 /// <summary>
 /// Finds the trunk under the crosshair within reach. Falls back to aim assist (closest trunk
@@ -21,11 +24,17 @@ public static class ChopTargeting
         float length = from.DistanceTo(chest) + reach + 1f;
 
         var query = PhysicsRayQueryParameters3D.Create(from, from + dir * length, Layers.Trees, new Godot.Collections.Array<Rid> { exclude });
+        query.CollideWithAreas = true; // branch hitboxes are Area3Ds
         var hit = camera.GetWorld3D().DirectSpaceState.IntersectRay(query);
         if (hit.Count > 0)
         {
             var point = hit["position"].AsVector3();
-            if (hit["collider"].AsGodotObject() is Node3D frame && frame.HasMeta(TreeMeta.TreeId) && point.DistanceTo(chest) <= reach)
+            if (hit["collider"].AsGodotObject() is Area3D area && area.GetParent() is TreePiece piece && point.DistanceTo(chest) <= reach)
+            {
+                int branch = TreePiece.BranchFromShape(area, hit["shape"].AsInt32());
+                if (branch >= 0) return Make(piece, point) with { Branch = branch, Normal = hit["normal"].AsVector3() };
+            }
+            else if (hit["collider"].AsGodotObject() is Node3D frame && frame.HasMeta(TreeMeta.TreeId) && point.DistanceTo(chest) <= reach)
                 return Make(frame, point);
         }
 

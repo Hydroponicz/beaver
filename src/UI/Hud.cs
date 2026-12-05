@@ -43,6 +43,8 @@ public partial class Hud : CanvasLayer
         _flash.SetAnchorsPreset(Control.LayoutPreset.Center);
         _flash.Modulate = new Color(1, 1, 1, 0);
         root.AddChild(_flash);
+
+        root.AddChild(new Hints { Name = "Hints" });
     }
 
     private static Label MakeLabel(int size)
@@ -74,7 +76,7 @@ public partial class Hud : CanvasLayer
         _prompt.Visible = hasTarget;
         if (hasTarget)
         {
-            _prompt.Text = $"[{InputPrompts.For(Actions.Primary)}] Chop";
+            _prompt.Text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";
             var vp = GetViewport().GetVisibleRect().Size;
             _prompt.Position = new Vector2((vp.X - _prompt.Size.X) * 0.5f, vp.Y * 0.5f + 28f);
         }

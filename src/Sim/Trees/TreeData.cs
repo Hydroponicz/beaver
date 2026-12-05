@@ -40,6 +40,9 @@ public sealed class TreeData
     /// <summary>Cut grid. Null until the first hit (keeps big forests cheap to store).</summary>
     public TrunkGrid? Grid { get; set; }
 
+    /// <summary>Indices (into <see cref="BranchGenerator.Generate"/>) of branches that have been cut off.</summary>
+    public List<int> CutBranches { get; set; } = new();
+
     /// <summary>Physical pieces. A standing tree is one span; felling makes a stump + log; bucking splits logs.</summary>
     public List<TrunkSpan> Pieces { get; set; } = new();
 
@@ -51,6 +54,31 @@ public sealed class TreeData
     /// <summary>The grid if cut, else a pristine one (not stored). For rendering.</summary>
     public TrunkGrid GridOrPristine() =>
         Grid ?? new TrunkGrid(Height, BaseRadius, BaseRadius * SpeciesDef.TopRadiusFactor);
+
+    private IReadOnlyList<Branch>? _branches;
+
+    /// <summary>Every branch (cut or not). Generated once from the seed; never saved.</summary>
+    public IReadOnlyList<Branch> AllBranches() => _branches ??= BranchGenerator.Generate(this);
+
+    public bool IsBranchCut(int index) => CutBranches.Contains(index);
+
+    /// <summary>Uncut branches growing on the given piece.</summary>
+    public IEnumerable<Branch> BranchesOn(TrunkSpan span)
+    {
+        foreach (var b in AllBranches())
+            if (!IsBranchCut(b.Index) && PieceForBranch(b) is { } p && p.Start == span.Start && p.End == span.End)
+                yield return b;
+    }
+
+    /// <summary>The piece a branch grows on. A branch exactly on a cut line goes with the piece above it.</summary>
+    public TrunkSpan? PieceForBranch(Branch b) => PieceAt(b.Band) ?? PieceAt(b.Band + 1);
+
+    /// <summary>True when no uncut branch remains on this piece (sells for more later).</summary>
+    public bool IsLimbed(TrunkSpan span)
+    {
+        foreach (var _ in BranchesOn(span)) return false;
+        return true;
+    }
 
     public TrunkSpan? PieceAt(int band)
     {

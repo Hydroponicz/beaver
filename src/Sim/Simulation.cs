@@ -12,6 +12,8 @@ namespace Beaver.Sim;
 public sealed class Simulation
 {
     public const int LocalPlayerId = 0;
+    /// <summary>Commands issued by the world itself (physics outcomes, systems), not a player.</summary>
+    public const int WorldPlayerId = -1;
 
     private readonly Queue<(ISimCommand Command, int PlayerId)> _pending = new();
     private readonly List<SimEvent> _events = new();

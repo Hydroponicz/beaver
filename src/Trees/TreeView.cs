@@ -6,7 +6,7 @@ using Godot;
 namespace Beaver.Trees;
 
 /// <summary>
-/// A standing tree (and later its stump). Static collider for targeting, trunk + crown
+/// A standing tree (and later its stump). Static collider for targeting, trunk + branches
 /// under a "sway" node that wobbles on hits. Built from <see cref="TreeData"/>.
 /// (M1: one node per tree. M2 moves untouched trees to MultiMesh and only promotes
 /// trees the player interacts with.)
@@ -19,11 +19,11 @@ public partial class TreeView : Node3D
 
     public int TreeId { get; private set; }
     public StaticBody3D Body { get; private set; } = null!;
-    public MeshInstance3D? Crown { get; private set; }
     public TrunkSpan Span { get; private set; } = new(0, 1);
 
     private Node3D _sway = null!;
     private MeshInstance3D _trunk = null!;
+    private MeshInstance3D _branches = null!;
     private CollisionShape3D _shape = null!;
     private TreeColors _colors;
     private float _swayAngle, _swayVelocity;
@@ -42,22 +42,14 @@ public partial class TreeView : Node3D
         AddChild(_sway);
         _trunk = new MeshInstance3D { Name = "Trunk", MaterialOverride = TrunkMeshBuilder.Material };
         _sway.AddChild(_trunk);
+        _branches = new MeshInstance3D { Name = "Branches", MaterialOverride = TrunkMeshBuilder.Material };
+        _sway.AddChild(_branches);
 
         Body = new StaticBody3D { Name = "Body", CollisionLayer = Layers.Trees, CollisionMask = 0 };
         _shape = new CollisionShape3D();
         Body.AddChild(_shape);
         AddChild(Body);
 
-        if (tree.State == TreeState.Standing)
-        {
-            Crown = new MeshInstance3D
-            {
-                Name = "Crown",
-                Mesh = CrownBuilder.Build(def.CrownShape, tree.Height, def.CrownStart, tree.BaseRadius, _colors.Crown, tree.Seed),
-                MaterialOverride = TrunkMeshBuilder.Material,
-            };
-            _sway.AddChild(Crown);
-        }
         Rebuild(tree);
     }
 
@@ -71,6 +63,9 @@ public partial class TreeView : Node3D
             : tree.Pieces.Find(p => p.IsStump) ?? new TrunkSpan(0, 0, true);
 
         bool isStump = tree.State == TreeState.Felled;
+        // A standing tree's crown is its branches. Once felled they leave with the log.
+        if (isStump) _branches.Mesh = null;
+        else if (_branches.Mesh == null) _branches.Mesh = BranchMeshBuilder.Build(tree, tree.AllBranches());
         _trunk.Mesh = TrunkMeshBuilder.Build(grid, Span.Start, Span.End, _colors, capBottom: false, capTop: isStump, tree.Seed);
 
         float height = Span.Length * grid.BandHeight;
@@ -80,14 +75,6 @@ public partial class TreeView : Node3D
         _shape.Position = new Vector3(0, height * 0.5f, 0);
         Body.SetMeta(TreeMeta.TreeId, TreeId);
         Body.SetMeta(TreeMeta.PieceStart, Span.Start);
-    }
-
-    /// <summary>Removes the crown from this node (it rides along with the falling log).</summary>
-    public MeshInstance3D? TakeCrown()
-    {
-        var crown = Crown;
-        Crown = null;
-        return crown;
     }
 
     /// <summary>Kick the wobble spring. <paramref name="worldDir"/> = direction the hit pushes the tree.</summary>
@@ -116,4 +103,5 @@ public static class TreeMeta
 {
     public static readonly StringName TreeId = "tree_id";
     public static readonly StringName PieceStart = "piece_start";
+    public static readonly StringName Branch = "branch";
 }

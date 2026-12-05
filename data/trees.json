@@ -1,10 +1,13 @@
 // Tree species. Colors are hex. Hardness divides the axe bite (higher = more hits).
+// Branches: layout whorl (rings) or spiral; length is a fraction of crown height; pitch in degrees.
 {
   "species": [
     {
       "id": "pine", "name": "Pine",
       "heightMin": 9, "heightMax": 13, "radiusMin": 0.2, "radiusMax": 0.28,
       "topRadiusFactor": 0.28, "crownStart": 0.35, "crownShape": "cone",
+      "branchLayout": "whorl", "branchCountMin": 9, "branchCountMax": 12, "whorlSize": 3,
+      "branchStart": 0.34, "branchEnd": 0.8, "branchPitch": -12, "branchLength": 0.34, "branchThickness": 0.3, "foliageScale": 0.62,
       "hardness": 1.0, "density": 520,
       "barkColor": "#5A4030", "woodColor": "#EBC98F", "heartColor": "#C98F4F", "crownColor": "#2F5A3A"
     },
@@ -12,6 +15,8 @@
       "id": "birch", "name": "Birch",
       "heightMin": 7, "heightMax": 10, "radiusMin": 0.14, "radiusMax": 0.2,
       "topRadiusFactor": 0.35, "crownStart": 0.45, "crownShape": "round",
+      "branchLayout": "spiral", "branchCountMin": 5, "branchCountMax": 7,
+      "branchStart": 0.5, "branchEnd": 0.86, "branchPitch": 38, "branchLength": 0.42, "branchThickness": 0.35, "foliageScale": 0.55,
       "hardness": 0.85, "density": 640,
       "barkColor": "#D9D4C7", "woodColor": "#F2DFB8", "heartColor": "#D9B98A", "crownColor": "#6E9A3E"
     }

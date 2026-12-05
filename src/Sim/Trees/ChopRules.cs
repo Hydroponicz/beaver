@@ -17,6 +17,9 @@ public static class ChopRules
         new CVar<float>("chop.clean_angle", 30f, "Max angle off the notch that still counts as clean (degrees)").WithRange(1f, 90f);
     public static readonly CVar<float> BackCutBonus =
         new CVar<float>("chop.backcut_bonus", 1.6f, "Bite multiplier for a back cut (hitting opposite an existing notch)").WithRange(1f, 5f);
+    /// <summary>Hits at least this far around the trunk from the notch count as the back cut (bonus + directed fell). Generous on purpose: third-person aim is rarely exactly opposite.</summary>
+    public static readonly CVar<float> BackCutAngle =
+        new CVar<float>("chop.backcut_angle", 100f, "Degrees from the notch that count as a back cut").WithRange(60f, 180f);
     public static readonly CVar<float> BackCutFellDepth =
         new CVar<float>("chop.backcut_fell_depth", 0.4f, "With a face notch in place, a back cut this deep (fraction of radius) drops the tree").WithRange(0.05f, 1f);
     public static readonly CVar<float> FellThreshold =
