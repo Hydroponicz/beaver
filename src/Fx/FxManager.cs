@@ -19,6 +19,7 @@ public partial class FxManager : Node3D
     private static readonly CVar<int> MaxChunks = new CVar<int>("fx.max_chunks", 16, "Max physical wood chunks alive at once", CVarFlags.Archive).WithRange(0, 200);
     private static readonly CVar<float> ChunkLife = new CVar<float>("fx.chunk_life", 6f, "Seconds a wood chunk stays").WithRange(0.5f, 120f);
     private static readonly CVar<float> Volume = new CVar<float>("audio.volume", 0.8f, "Master volume (0-1)", CVarFlags.Archive).WithRange(0f, 1f);
+    private static readonly CVar<bool> Mute = new CVar<bool>("audio.mute", false, "Mute all sound (volume is kept)", CVarFlags.Archive);
     private static readonly CVar<float> ChopPitchVariance = new CVar<float>("audio.chop_pitch_var", 0.08f, "Random pitch variation on chop sounds").WithRange(0f, 0.5f);
 
     private const int ChipPoolSize = 12;
@@ -85,9 +86,15 @@ public partial class FxManager : Node3D
 
         ApplyVolume();
         Volume.Changed += ApplyVolume;
+        Mute.Changed += ApplyVolume;
+        if (Mute.Value) Log.Warn("Sound is muted (audio.mute 1). Type 'mute' to turn it back on.");
     }
 
-    private static void ApplyVolume() => AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(Volume.Value, 0.0001f)));
+    private static void ApplyVolume()
+    {
+        AudioServer.SetBusMute(0, Mute.Value || Volume.Value <= 0f);
+        AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(Volume.Value, 0.0001f)));
+    }
 
     private static StandardMaterial3D VertexColored() => new() { VertexColorUseAsAlbedo = true, Roughness = 1f };
 
