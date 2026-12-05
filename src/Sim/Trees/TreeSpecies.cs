@@ -40,6 +40,8 @@ public sealed class TreeSpecies
     public float BranchThickness { get; set; } = 0.35f;
     /// <summary>Foliage tuft size as a fraction of branch length.</summary>
     public float FoliageScale { get; set; } = 0.6f;
+    /// <summary>Sale price of a limbed log, per cubic metre.</summary>
+    public float PricePerM3 { get; set; } = 40f;
     public string BarkColor { get; set; } = "#5A4030";
     public string WoodColor { get; set; } = "#E8C48A";
     public string HeartColor { get; set; } = "#C98F4F";

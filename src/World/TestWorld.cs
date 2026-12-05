@@ -15,6 +15,8 @@ public partial class TestWorld : Node3D
     private static readonly CVar<bool> Fog = new("gfx.fog", true, "Distance fog", CVarFlags.Archive);
     private static readonly CVar<bool> Ssao = new("gfx.ssao", false, "Ambient occlusion (costly on low-end)", CVarFlags.Archive);
 
+    private static readonly Vector3 YardPosition = new(0, 0, 14);
+
     private DirectionalLight3D _sun = null!;
     private Godot.Environment _env = null!;
 
@@ -27,11 +29,14 @@ public partial class TestWorld : Node3D
         AddChild(new Beaver.Fx.FxManager { Name = "Fx" });
         AddChild(new Beaver.Trees.TreeManager { Name = "Trees" });
         AddChild(new Beaver.UI.Hud { Name = "Hud" });
+        // Log yard behind the spawn: sparse start area, the forest is in front.
+        AddChild(new SellArea { Name = "LogYard", Position = YardPosition });
         if (Game.Instance.Sim.State.Trees.Count == 0)
         {
             // A practice tree right in front of the spawn, plus a small forest around it.
             Game.Instance.Sim.Execute(new Beaver.Sim.Trees.SpawnTreeCommand("pine", 0, 0, 2.6f, 0.4f, 11f, 0.24f, 42));
-            Beaver.Trees.TreeManager.SpawnForest(new Vector3(0, 0, 4), 18, 26f, new Random(7), clearRadius: 6f);
+            Beaver.Trees.TreeManager.SpawnForest(new Vector3(0, 0, 4), 18, 26f, new Random(7), clearRadius: 6f,
+                avoid: new Vector2(YardPosition.X, YardPosition.Z), avoidRadius: 7f);
             Game.Instance.PumpSimEvents();
         }
 

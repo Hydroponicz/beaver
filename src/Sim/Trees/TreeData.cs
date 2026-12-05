@@ -13,9 +13,18 @@ public sealed class TrunkSpan
 
     public TrunkSpan() { }
     public TrunkSpan(int start, int end, bool isStump = false) { Start = start; End = end; IsStump = isStump; }
+    /// <summary>
+    /// Where a lying log is (world position + rotation of the tree's base frame), written when saving.
+    /// Null for stumps/standing trees and logs that haven't been saved yet.
+    /// </summary>
+    public LogPose? Pose { get; set; }
+
     public bool Contains(int band) => band >= Start && band < End;
     public int Length => End - Start;
 }
+
+/// <summary>Position + rotation (quaternion) of a log's frame. Plain data for saves and co-op sync.</summary>
+public sealed record LogPose(float X, float Y, float Z, float Qx, float Qy, float Qz, float Qw);
 
 /// <summary>Simulation state of one tree.</summary>
 public sealed class TreeData

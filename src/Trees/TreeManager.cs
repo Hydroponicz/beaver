@@ -48,6 +48,8 @@ public partial class TreeManager : Node3D
         Events.Subscribe<LogSplit>(OnSplit);
         Events.Subscribe<BranchCut>(OnBranchCut);
         Events.Subscribe<PieceLimbed>(OnPieceLimbed);
+        Events.Subscribe<LogSold>(OnLogSold);
+        Game.Instance.BeforeSave += SyncLogPoses;
         AddChild(new FellingGuide { Name = "FellingGuide" });
         RebuildAll();
     }
@@ -63,6 +65,8 @@ public partial class TreeManager : Node3D
         Events.Unsubscribe<LogSplit>(OnSplit);
         Events.Unsubscribe<BranchCut>(OnBranchCut);
         Events.Unsubscribe<PieceLimbed>(OnPieceLimbed);
+        Events.Unsubscribe<LogSold>(OnLogSold);
+        Game.Instance.BeforeSave -= SyncLogPoses;
         if (Instance == this) Instance = null;
     }
 
@@ -88,9 +92,61 @@ public partial class TreeManager : Node3D
         foreach (var p in _pieces.Values) p.QueueFree();
         _views.Clear();
         _pieces.Clear();
-        // Logs from before a load are not persisted yet (M2: logs become items). Stumps and standing trees are.
-        foreach (var tree in Sim.State.Trees) CreateView(tree);
+        foreach (var tree in Sim.State.Trees)
+        {
+            CreateView(tree);
+            // Lying logs come back where they were saved.
+            foreach (var span in tree.Pieces.Where(p => !p.IsStump && p.Pose != null && tree.State == TreeState.Felled))
+            {
+                var pose = span.Pose!;
+                var frame = new Transform3D(new Basis(new Quaternion(pose.Qx, pose.Qy, pose.Qz, pose.Qw)), new Vector3(pose.X, pose.Y, pose.Z));
+                AddPiece(tree, span, frame);
+            }
+        }
     }
+
+    private TreePiece AddPiece(TreeData tree, TrunkSpan span, Transform3D frame)
+    {
+        var piece = new TreePiece();
+        AddChild(piece);
+        piece.Init(tree, span, frame);
+        piece.Impact += OnPieceImpact;
+        piece.Settled += OnPieceSettled;
+        _pieces[(tree.Id, span.Start)] = piece;
+        return piece;
+    }
+
+    /// <summary>Writes where every log lies into the sim (before saving).</summary>
+    private void SyncLogPoses()
+    {
+        var poses = _pieces.Values.Where(IsInstanceValid).Select(p =>
+        {
+            var q = p.GlobalBasis.GetRotationQuaternion();
+            var o = p.GlobalPosition;
+            return (p.TreeId, p.Span.Start, new LogPose(o.X, o.Y, o.Z, q.X, q.Y, q.Z, q.W));
+        }).ToList();
+        Sim.Execute(new SetLogPosesCommand(poses));
+    }
+
+    /// <summary>The physical log for a sim piece, if it exists.</summary>
+    public TreePiece? PieceOf(int treeId, int pieceStart) => _pieces.TryGetValue((treeId, pieceStart), out var p) ? p : null;
+
+    /// <summary>All physical logs (not stumps/standing trees).</summary>
+    public IEnumerable<TreePiece> Pieces => _pieces.Values;
+
+    private void OnLogSold(LogSold e)
+    {
+        if (!_pieces.Remove((e.TreeId, e.PieceStart), out var piece)) return;
+        PieceRemoved?.Invoke(piece);
+        var center = piece.ToGlobal(piece.CenterOfMass);
+        FxManager.Instance?.MoneyPopup(center, e.Value, e.Limbed);
+        var (a, b) = piece.AxisWorld();
+        FxManager.Instance?.Dust(center, a.DistanceTo(b) * 0.5f, 0.6f);
+        piece.QueueFree();
+    }
+
+    /// <summary>Raised just before a log node is freed (sold, removed), so draggers etc. can let go.</summary>
+    public event Action<TreePiece>? PieceRemoved;
 
     private void CreateView(TreeData tree)
     {
@@ -172,12 +228,7 @@ public partial class TreeManager : Node3D
 
         if (logSpan != null)
         {
-            var piece = new TreePiece();
-            AddChild(piece);
-            piece.Init(tree, logSpan, view.GlobalTransform);
-            piece.Impact += OnPieceImpact;
-            piece.Settled += OnPieceSettled;
-            _pieces[(tree.Id, logSpan.Start)] = piece;
+            var piece = AddPiece(tree, logSpan, view.GlobalTransform);
 
             // Hinge on the stump: the tree tips toward the face notch, then tears free.
             var localDir = new Vector3(Mathf.Cos(e.FallAngle), 0, Mathf.Sin(e.FallAngle));
@@ -240,18 +291,14 @@ public partial class TreeManager : Node3D
     {
         var tree = Data(e.TreeId);
         if (tree == null || !_pieces.Remove((e.TreeId, e.OldStart), out var old)) return;
+        PieceRemoved?.Invoke(old);
         var spans = tree.Pieces.Where(p => !p.IsStump && p.Start >= e.OldStart && p.End <= e.OldEnd).ToList();
         foreach (var span in spans)
         {
-            var piece = new TreePiece();
-            AddChild(piece);
-            piece.Init(tree, span, old.GlobalTransform);
+            var piece = AddPiece(tree, span, old.GlobalTransform);
             piece.LinearVelocity = old.LinearVelocity;
             piece.AngularVelocity = old.AngularVelocity;
             piece.Landed = old.Landed;
-            piece.Impact += OnPieceImpact;
-            piece.Settled += OnPieceSettled;
-            _pieces[(tree.Id, span.Start)] = piece;
             // Small pop apart so the split reads clearly.
             var (a, b) = piece.AxisWorld();
             var axis = (b - a).Normalized();
@@ -343,7 +390,7 @@ public partial class TreeManager : Node3D
     private static readonly CVar<float> TreeSpacing = new CVar<float>("tree.spacing", 3.5f, "Minimum distance between spawned trees (m)").WithRange(0.5f, 50f);
 
     /// <summary>Scatters trees around <paramref name="center"/>, keeping spacing and a clear area at the center.</summary>
-    public static void SpawnForest(Vector3 center, int count, float radius, Random rng, float clearRadius = 5f)
+    public static void SpawnForest(Vector3 center, int count, float radius, Random rng, float clearRadius = 5f, Vector2? avoid = null, float avoidRadius = 0f)
     {
         var species = TreeSpeciesDb.All.Select(s => s.Id).ToArray();
         if (species.Length == 0) return;
@@ -357,6 +404,7 @@ public partial class TreeManager : Node3D
             var pos = center + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * dist;
             var p2 = new Vector2(pos.X, pos.Z);
             if (existing.Any(e => e.DistanceTo(p2) < spacing)) continue;
+            if (avoid is { } av && av.DistanceTo(p2) < avoidRadius) continue;
             existing.Add(p2);
             Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species[placed % species.Length], pos.X, 0, pos.Z, rng));
             placed++;

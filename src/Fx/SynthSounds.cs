@@ -12,7 +12,7 @@ public static class SynthSounds
     private const int Rate = 44100;
     private static readonly Random Rng = new(1234);
 
-    private static AudioStreamWav? _chop, _whoosh, _creak, _crack, _thud;
+    private static AudioStreamWav? _chop, _whoosh, _creak, _crack, _thud, _cash;
 
     /// <summary>Axe biting wood: a woody "thock" (pitched knock + short filtered noise).</summary>
     public static AudioStreamWav Chop => _chop ??= Make(0.22f, t =>
@@ -39,6 +39,15 @@ public static class SynthSounds
     /// <summary>Sharp wood snap.</summary>
     public static AudioStreamWav Crack => _crack ??= Make(0.25f, t =>
         MathF.Sin(MathF.Tau * 900f * t) * MathF.Exp(-t * 60f) * 0.4f, noise: 1f, noiseDecay: 30f, lowpass: 0.7f);
+
+    /// <summary>"Ka-ching" for a sale: two bright bell blips.</summary>
+    public static AudioStreamWav Cash => _cash ??= Make(0.5f, t =>
+    {
+        float a = MathF.Sin(MathF.Tau * 1318f * t) * MathF.Exp(-t * 18f);
+        float t2 = MathF.Max(0f, t - 0.09f);
+        float b = t < 0.09f ? 0f : (MathF.Sin(MathF.Tau * 1760f * t2) + 0.4f * MathF.Sin(MathF.Tau * 3520f * t2)) * MathF.Exp(-t2 * 9f);
+        return (a * 0.5f + b * 0.6f) * 0.8f;
+    }, noise: 0.3f, noiseDecay: 80f, lowpass: 0.6f);
 
     /// <summary>Heavy trunk hitting the ground.</summary>
     public static AudioStreamWav Thud => _thud ??= Make(0.9f, t =>

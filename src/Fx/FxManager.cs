@@ -320,6 +320,29 @@ public partial class FxManager : Node3D
         Play(SynthSounds.Chop, position, -6f, RandomPitch(1.3f));
     }
 
+    /// <summary>Sale feedback: ka-ching plus a "+$" label that floats up and fades.</summary>
+    public void MoneyPopup(Vector3 position, double amount, bool bonus)
+    {
+        Play(SynthSounds.Cash, position, -4f, RandomPitch(1f));
+        var label = new Label3D
+        {
+            Text = "+" + Beaver.Core.NumberFormat.Money(amount),
+            FontSize = 96,
+            PixelSize = 0.012f,
+            OutlineSize = 18,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            NoDepthTest = true,
+            Modulate = bonus ? new Color("9BE36B") : new Color("F2D16B"),
+            Position = position + Vector3.Up * 0.6f,
+        };
+        AddChild(label);
+        var tween = label.CreateTween();
+        tween.SetParallel();
+        tween.TweenProperty(label, "position", label.Position + Vector3.Up * 1.6f, 1.6f).SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic);
+        tween.TweenProperty(label, "modulate:a", 0f, 0.6f).SetDelay(1.0f);
+        tween.Chain().TweenCallback(Callable.From(label.QueueFree));
+    }
+
     public void Crack(Vector3 position) => Play(SynthSounds.Crack, position, -1f, RandomPitch(1f));
 
     public void FellSounds(Vector3 position)

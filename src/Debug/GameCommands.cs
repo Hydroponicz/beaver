@@ -58,6 +58,7 @@ public static class GameCommands
     [ConCommand("save", "Save the game: save [slot]")]
     private static string Save(string slot = "quick")
     {
+        Game.Instance.RaiseBeforeSave();
         string path = Game.Instance.Saves.Save(slot, Sim.State, Game.Instance.Version);
         return $"Saved slot '{slot}' → {path}";
     }

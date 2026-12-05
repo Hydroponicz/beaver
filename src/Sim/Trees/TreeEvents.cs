@@ -28,3 +28,6 @@ public sealed record PieceLimbed(int TreeId, int PieceStart, int PlayerId) : Sim
 
 /// <summary>A lying log was cut in two at <see cref="CutBand"/>.</summary>
 public sealed record LogSplit(int TreeId, int OldStart, int OldEnd, int CutBand, int PlayerId) : SimEvent;
+
+/// <summary>A log was sold (it no longer exists).</summary>
+public sealed record LogSold(int TreeId, int PieceStart, double Value, bool Limbed, int PlayerId) : SimEvent;
