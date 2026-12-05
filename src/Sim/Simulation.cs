@@ -24,6 +24,28 @@ public sealed class Simulation
 
     public GameState State { get; private set; } = new();
 
+    private Beaver.Sim.World.WorldMap? _world;
+
+    /// <summary>
+    /// The generated map for the current state (built on first use from the seed, then cached).
+    /// Picks a random seed for a brand-new state.
+    /// </summary>
+    public Beaver.Sim.World.WorldMap World
+    {
+        get
+        {
+            if (State.WorldSeed == 0) State.WorldSeed = new Random().Next(1, int.MaxValue);
+            if (State.WorldSize <= 0) State.WorldSize = Beaver.Sim.World.WorldParams.Current.Size;
+            if (_world == null || _world.Seed != State.WorldSeed || Math.Abs(_world.Size - State.WorldSize) > _world.Cell)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                _world = new Beaver.Sim.World.WorldMap(State.WorldSeed, State.WorldSize, Beaver.Sim.World.WorldParams.Current);
+                Log.Info($"Generated world: seed {State.WorldSeed}, {_world.Size:0} m, heights {_world.MinHeight:0}..{_world.MaxHeight:0} m in {sw.ElapsedMilliseconds} ms");
+            }
+            return _world;
+        }
+    }
+
     /// <summary>Simulation ticks per second.</summary>
     public double TickRate
     {

@@ -8,6 +8,7 @@ using Beaver.Fx;
 using Beaver.Player;
 using Beaver.Sim;
 using Beaver.Sim.Trees;
+using Beaver.Sim.World;
 using Godot;
 
 namespace Beaver.Trees;
@@ -32,6 +33,8 @@ public partial class TreeManager : Node3D
 
     private readonly Dictionary<int, TreeView> _views = new();
     private readonly Dictionary<(int, int), TreePiece> _pieces = new();
+    /// <summary>Untouched generated trees near the player, shown as full trees (virtual id → transient data, not in the sim).</summary>
+    private readonly Dictionary<int, TreeData> _proxyData = new();
     private EventBus Events => Game.Instance.Events;
     private Simulation Sim => Game.Instance.Sim;
 
@@ -49,6 +52,7 @@ public partial class TreeManager : Node3D
         Events.Subscribe<BranchCut>(OnBranchCut);
         Events.Subscribe<PieceLimbed>(OnPieceLimbed);
         Events.Subscribe<LogSold>(OnLogSold);
+        Events.Subscribe<TreeClaimed>(OnClaimed);
         Game.Instance.BeforeSave += SyncLogPoses;
         AddChild(new FellingGuide { Name = "FellingGuide" });
         RebuildAll();
@@ -66,11 +70,49 @@ public partial class TreeManager : Node3D
         Events.Unsubscribe<BranchCut>(OnBranchCut);
         Events.Unsubscribe<PieceLimbed>(OnPieceLimbed);
         Events.Unsubscribe<LogSold>(OnLogSold);
+        Events.Unsubscribe<TreeClaimed>(OnClaimed);
         Game.Instance.BeforeSave -= SyncLogPoses;
         if (Instance == this) Instance = null;
     }
 
-    public TreeData? Data(int id) => Sim.State.Trees.FirstOrDefault(t => t.Id == id);
+    public TreeData? Data(int id) =>
+        TreeClaims.IsVirtual(id) ? _proxyData.GetValueOrDefault(id) : Sim.State.Trees.FirstOrDefault(t => t.Id == id);
+
+    public int ProxyCount => _proxyData.Count;
+
+    /// <summary>Show an untouched generated tree as a full tree (collider, chopping). Its sim data is created on the first hit.</summary>
+    public void AddProxy(ForestTree t)
+    {
+        int id = TreeClaims.VirtualId(t.SourceId);
+        if (_views.ContainsKey(id)) return;
+        var data = ForestGen.MakeData(t, id);
+        _proxyData[id] = data;
+        var view = new TreeView();
+        AddChild(view);
+        view.InitShared(data, TreePrototypes.Near(t.Species, t.Variant), t.Scale);
+        _views[id] = view;
+    }
+
+    public void RemoveProxy(int sourceId)
+    {
+        int id = TreeClaims.VirtualId(sourceId);
+        _proxyData.Remove(id);
+        if (_views.Remove(id, out var v)) v.QueueFree();
+    }
+
+    /// <summary>First hit on a generated tree: its proxy view now shows the real (saved) tree.</summary>
+    private void OnClaimed(TreeClaimed e)
+    {
+        int vid = TreeClaims.VirtualId(e.SourceId);
+        _proxyData.Remove(vid);
+        if (Data(e.TreeId) is not { } tree) return;
+        if (_views.Remove(vid, out var view))
+        {
+            view.Rebind(tree);
+            _views[tree.Id] = view;
+        }
+        else CreateView(tree);
+    }
 
     public TreeView? ViewOf(int id) => _views.TryGetValue(id, out var v) ? v : null;
 
@@ -91,6 +133,7 @@ public partial class TreeManager : Node3D
         foreach (var v in _views.Values) v.QueueFree();
         foreach (var p in _pieces.Values) p.QueueFree();
         _views.Clear();
+        _proxyData.Clear(); // ForestView re-adds proxies
         _pieces.Clear();
         foreach (var tree in Sim.State.Trees)
         {
@@ -359,12 +402,14 @@ public partial class TreeManager : Node3D
 
     // ------------------------------------------------------------------ console
 
+    /// <summary>A tree by id, or the nearest one (including untouched forest trees near you) for id -1.</summary>
     private static TreeData? Nearest(int id = -1)
     {
         var sim = Game.Instance.Sim;
-        if (id >= 0) return sim.State.Trees.FirstOrDefault(t => t.Id == id);
+        if (id != -1) return Instance?.Data(id) ?? sim.State.Trees.FirstOrDefault(t => t.Id == id);
         var p = PlayerController.Local?.GlobalPosition ?? Vector3.Zero;
-        return sim.State.Trees.OrderBy(t => new Vector3(t.X, t.Y, t.Z).DistanceSquaredTo(p)).FirstOrDefault();
+        var all = Instance == null ? sim.State.Trees : sim.State.Trees.Concat(Instance._proxyData.Values);
+        return all.OrderBy(t => new Vector3(t.X, t.Y, t.Z).DistanceSquaredTo(p)).FirstOrDefault();
     }
 
     [ConCommand("tree.spawn", "Spawn a tree in front of the player: tree.spawn [species] [distance]")]

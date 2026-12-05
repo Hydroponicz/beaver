@@ -1,0 +1,18 @@
+// World generation settings (see src/Sim/World/WorldParams.cs for what each does).
+// Changing these changes every map generated afterwards. Saves keep their seed and size.
+// Distances in metres, density in trees per m².
+{
+  "size": 2048, "cell": 2,
+
+  "yardX": 0, "yardZ": 14, "flatRadius": 40, "valleyRadius": 220,
+
+  "riseFraction": 0.08, "mountainHeight": 90, "mountainScale": 650,
+  "hillHeight": 14, "hillScale": 160, "bumpHeight": 1.2, "bumpScale": 35,
+  "edgeWidth": 220, "edgeHeight": 260,
+
+  "chunkSize": 64, "treeSpacing": 3.2, "clearRadius": 30,
+  "minDensity": 0.002, "maxDensity": 0.032, "denseDistance": 750,
+  "nearScale": 0.85, "farScale": 1.9, "bigDistance": 950,
+  "patchScale": 200, "patchStrength": 0.75, "maxSlope": 42, "birchLine": 140,
+  "variantsPerSpecies": 4
+}

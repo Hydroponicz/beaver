@@ -29,6 +29,18 @@ public partial class TreeView : Node3D
     private float _swayAngle, _swayVelocity;
     private Vector3 _swayAxis = Vector3.Right;
 
+    /// <summary>Mesh to show instead of building one, while the tree is untouched (forest proxies).</summary>
+    private Mesh? _pristineMesh;
+    private float _pristineScale = 1f;
+
+    /// <summary>An untouched forest tree: shares its variant's mesh (scaled) instead of building its own.</summary>
+    public void InitShared(TreeData tree, Mesh mesh, float scale)
+    {
+        _pristineMesh = mesh;
+        _pristineScale = scale;
+        Init(tree);
+    }
+
     public void Init(TreeData tree)
     {
         TreeId = tree.Id;
@@ -53,6 +65,14 @@ public partial class TreeView : Node3D
         Rebuild(tree);
     }
 
+    /// <summary>Switch to another tree's data (a forest proxy becoming a real, claimed tree). Same shape, new id.</summary>
+    public void Rebind(TreeData tree)
+    {
+        TreeId = tree.Id;
+        Name = $"Tree{tree.Id}";
+        Rebuild(tree);
+    }
+
     /// <summary>Rebuilds mesh and collider from the current data (standing tree or stump).</summary>
     public void Rebuild(TreeData tree)
     {
@@ -62,11 +82,17 @@ public partial class TreeView : Node3D
             ? new TrunkSpan(0, grid.Bands)
             : tree.Pieces.Find(p => p.IsStump) ?? new TrunkSpan(0, 0, true);
 
-        bool isStump = tree.State == TreeState.Felled;
-        // A standing tree's crown is its branches. Once felled they leave with the log.
-        if (isStump) _branches.Mesh = null;
-        else if (_branches.Mesh == null) _branches.Mesh = BranchMeshBuilder.Build(tree, tree.AllBranches());
-        _trunk.Mesh = TrunkMeshBuilder.Build(grid, Span.Start, Span.End, _colors, capBottom: false, capTop: isStump, tree.Seed);
+        if (_pristineMesh != null && tree.State == TreeState.Standing && tree.Grid == null)
+        {
+            _trunk.Mesh = _pristineMesh;
+            _trunk.Scale = Vector3.One * _pristineScale;
+            _branches.Mesh = null;
+        }
+        else
+        {
+            if (_pristineMesh != null) { _pristineMesh = null; _trunk.Scale = Vector3.One; _branches.Mesh = null; }
+            BuildMeshes(tree, grid);
+        }
 
         float height = Span.Length * grid.BandHeight;
         if (height <= 0.001f) { _shape.Disabled = true; return; }
@@ -75,6 +101,15 @@ public partial class TreeView : Node3D
         _shape.Position = new Vector3(0, height * 0.5f, 0);
         Body.SetMeta(TreeMeta.TreeId, TreeId);
         Body.SetMeta(TreeMeta.PieceStart, Span.Start);
+    }
+
+    private void BuildMeshes(TreeData tree, TrunkGrid grid)
+    {
+        bool isStump = tree.State == TreeState.Felled;
+        // A standing tree's crown is its branches. Once felled they leave with the log.
+        if (isStump) _branches.Mesh = null;
+        else if (_branches.Mesh == null) _branches.Mesh = BranchMeshBuilder.Build(tree, tree.AllBranches());
+        _trunk.Mesh = TrunkMeshBuilder.Build(grid, Span.Start, Span.End, _colors, capBottom: false, capTop: isStump, tree.Seed);
     }
 
     /// <summary>Kick the wobble spring. <paramref name="worldDir"/> = direction the hit pushes the tree.</summary>

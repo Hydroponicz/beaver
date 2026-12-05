@@ -46,10 +46,11 @@ Add after `--` in the editor's run arguments or on the command line:
 | Area | Commands |
 |---|---|
 | Console | `help`, `cvars`, `find`, `echo`, `clear`, `set`, `reset`, `toggle`, `alias`, `unalias`, `exec`, `bind`, `unbind`, `binds`, `delay`, `con.open`, `con.close`, `quick.reload` |
-| Economy | `give`, `setres`, `wallet`, `newgame` |
+| Economy | `give`, `setres`, `wallet`, `newgame [seed] [size]` (new map; seed 0 = random) |
+| World | `world.info` (seed, size, heights), `world.stats` (slope histogram, tree counts), `world.tp x z` (teleport onto the ground); vars `terrain.*` (near, lod_distance, budget, wireframe), `forest.*` (near, view, proxy = full-tree radius, proxy_budget, proxy_ms, budget, far_shadows); `terrain.info`, `forest.info` (incl. slowest build times since last call), `forest.count`. Generation settings live in `data/world.json` |
 | Saves | `save [slot]`, `load [slot]`, `saves`, `save.delete` |
 | Simulation | `sim.info`, `sim.pause`, `sim.step`, var `sim.tickrate` |
-| Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` (incl. `player.push_force`, `player.push_max_speed` for shoving logs) |
+| Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` (incl. `player.push_force`, `player.push_max_speed` for shoving logs, `player.max_slope`, `player.floor_snap`) |
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
 | Input | `input.simkey`, `input.hold <action> <s>`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |

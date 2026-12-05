@@ -30,6 +30,8 @@ public sealed record LogPose(float X, float Y, float Z, float Qx, float Qy, floa
 public sealed class TreeData
 {
     public int Id { get; set; }
+    /// <summary>The generated forest tree this came from (see ForestGen), or -1 for trees placed by hand.</summary>
+    public int Source { get; set; } = -1;
     public string Species { get; set; } = "pine";
     public float X { get; set; }
     public float Y { get; set; }

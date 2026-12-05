@@ -123,11 +123,20 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
     - M2 part 2 lays the foundation with the **real generator at a smaller size (~2 × 2 km)**: seed → heightmap + tree data, chunked terrain with LOD, MultiMesh tree chunks, and trees streaming in and out around the player. The world is stored as **seed + changes** (cut trees, moved logs), so saves stay small.
     - Grow to 8 × 8 km once streaming holds 60 fps.
     - Roads come with vehicles (M5): carving = clearing trees + flattening/grading terrain along a path. Roads before vehicles would have nothing to use them.
+  - Plan agreed by the producer ("Your plan sounds fine").
   - Risks: walking 8 km on foot is slow and could feel empty, so the map needs landmarks/variety. Slopes need player controller and log rolling work (logs rolling downhill could be fun). In co-op, players far apart mean physics/streaming around every player on the host.
+- 2026-12-05 — **M2 part 2 built (world generator, 2 × 2 km):**
+  - A save stores only the **seed, map size and which generated trees were touched**. Terrain and the forest are rebuilt from the seed on load; untouched trees never enter the save.
+  - Terrain: flat valley around the yard (height 0), gentle hills, ridged mountains rising outward, and a **ring of high mountains at the map edge** so you never see off the map. 2 m heightmap, chunked mesh with 4 LOD levels, one heightfield collider. Grass/dry grass/rock on slopes/snow on peaks via vertex colors.
+  - Forest: deterministic per 64 m chunk. Density ramps from 0.002 trees/m² at camp to 0.032 at ~750 m, size from ×0.85 to ×1.9 at ~950 m. Patches (clearings/thickets), no trees on slopes past ~42°, birch in the valley, pine higher up. ~55–65k trees on a 2 km map.
+  - Drawing: far tiles use cheap silhouettes, near chunks the exact tree meshes (4 shape variants per species), all MultiMesh. Within 32 m trees become full trees (sharing the variant mesh until hit). The first hit "claims" a tree into the save.
+  - Performance (CPU, measured here): streaming work per frame stays under ~2.5 ms worst case even when teleporting; placement runs on worker threads. Real fps needs the producer's playtest.
+  - All settings in `data/world.json`; runtime budgets as `terrain.*` / `forest.*` cvars.
+  - Next: walking playtest, then scale to 8 km once fps holds. Stumps are still one node each (fine until a lot is cut).
 
 ## Open questions
 - Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.
-- When to build the full 8 km world, and the terrain tech (our own chunked heightmap vs. the Terrain3D plugin).
+- When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
 - Sci-fi tone and the story bridge to it.

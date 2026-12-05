@@ -25,6 +25,8 @@ public partial class PlayerController : CharacterBody3D
     private static readonly CVar<float> JumpBuffer = new CVar<float>("player.jump_buffer", 0.12f, "Jump pressed slightly early still counts (s)").WithRange(0f, 1f);
     private static readonly CVar<float> PushForce = new CVar<float>("player.push_force", 2000f, "Force (N) the player pushes physics objects with, e.g. logs. 0 = off").WithRange(0f, 100000f);
     private static readonly CVar<float> PushMaxSpeed = new CVar<float>("player.push_max_speed", 1.4f, "Pushed objects won't be shoved faster than this (m/s)").WithRange(0f, 50f);
+    private static readonly CVar<float> MaxSlope = new CVar<float>("player.max_slope", 46f, "Steepest slope you can walk up (degrees)").WithRange(5f, 89f);
+    private static readonly CVar<float> SnapLength = new CVar<float>("player.floor_snap", 0.5f, "Sticks you to the ground when walking down slopes (m)").WithRange(0f, 2f);
     private static readonly CVar<float> NoclipSpeed = new CVar<float>("player.noclip_speed", 15f, "Noclip fly speed (m/s)").WithRange(1f, 500f);
 
     private float _gravity;
@@ -56,6 +58,10 @@ public partial class PlayerController : CharacterBody3D
         Local = this;
         _gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity").AsDouble();
         SpawnPoint = GlobalPosition;
+        FloorConstantSpeed = true; // same speed up and down hills
+        ApplyFloorSettings();
+        MaxSlope.Changed += ApplyFloorSettings;
+        SnapLength.Changed += ApplyFloorSettings;
 
         _collider = new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.35f, Height = 1.8f }, Position = new Vector3(0, 0.9f, 0) };
         AddChild(_collider);
@@ -86,8 +92,16 @@ public partial class PlayerController : CharacterBody3D
         Game.Instance.SetMouseCaptured(true);
     }
 
+    private void ApplyFloorSettings()
+    {
+        FloorMaxAngle = Mathf.DegToRad(MaxSlope.Value);
+        FloorSnapLength = SnapLength.Value;
+    }
+
     public override void _ExitTree()
     {
+        MaxSlope.Changed -= ApplyFloorSettings;
+        SnapLength.Changed -= ApplyFloorSettings;
         CameraRig.FirstPerson.Changed -= UpdateBodyVisibility;
         if (Local == this) Local = null;
     }

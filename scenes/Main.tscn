@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://src/World/TestWorld.cs" id="1_testworld"]
+[ext_resource type="Script" path="res://src/World/GameWorld.cs" id="1_gameworld"]
 
 [node name="Main" type="Node3D"]
-script = ExtResource("1_testworld")
+script = ExtResource("1_gameworld")
