@@ -52,7 +52,10 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - Open issues (save ownership, players at different progress levels) are deferred.
 
 ## Camera
-- **Proposed:** first-person on foot (precise notch aiming, maximum physicality), third-person/cab camera in vehicles, overview/tycoon camera for planning roads and factories. *Awaiting producer confirmation.*
+- **Decided:** third-person camera on foot, with an optional first-person toggle.
+- Third-person chopping needs a precise aim: a reticle plus a hit-point preview on the trunk (shows where the notch will land), and a camera that slightly zooms/shoulders in when close to a tree.
+- Vehicle cameras (chase cam, cab first-person) come later with vehicles (M5).
+- Overview/tycoon camera for planning roads and factories: later.
 
 ## Art
 - Stylized low-poly. Meshy (paid plan, commercial use) for characters, tools, vehicles, buildings and props. Claude cleans assets in Blender.
@@ -82,10 +85,10 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - 2026-12-05 — No offline progress. Idle layer = sawmill + factories during sessions.
 - 2026-12-05 — Co-op: no hard cap in code, design/test for 4, target 8.
 - 2026-12-05 — NPC drivers with wages solve the trucking chore and act as a money sink.
+- 2026-12-05 — Camera: third-person on foot + optional first-person; vehicle cameras later.
 - 2026-12-05 — Chopping inspired by the feel of survival games like The Forest, with deeper chipping and notching. Our own implementation and art.
 
 ## Open questions
-- Camera confirmation (see above).
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
 - Sci-fi tone and the story bridge to it.
 - Minimum hardware target (proposal: Steam Deck must run at 60 fps at low settings, 30 minimum).
