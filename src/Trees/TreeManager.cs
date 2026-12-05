@@ -26,6 +26,8 @@ public partial class TreeManager : Node3D
 
     private static readonly CVar<float> FallPush = new CVar<float>("tree.fall_push", 0.18f, "Initial tip-over speed when a tree gives way (rad/s)").WithRange(0f, 5f);
     private static readonly CVar<float> LandShake = new CVar<float>("tree.land_shake", 0.55f, "Camera shake when a tree hits the ground").WithRange(0f, 2f);
+    private static readonly CVar<float> SnapDown = new CVar<float>("tree.snap_down", 0.55f,
+        "Branches pointing into the ground snap off when a felled tree settles (1 = only straight down, 0 = half of them, -1 = all)").WithRange(-1f, 1.01f);
     private static readonly CVar<float> LandShakeRadius = new CVar<float>("tree.land_shake_radius", 30f, "Distance (m) at which landing shake fades out").WithRange(1f, 200f);
 
     private readonly Dictionary<int, TreeView> _views = new();
@@ -164,6 +166,7 @@ public partial class TreeManager : Node3D
     {
         var tree = Data(e.TreeId);
         if (tree == null || !_views.TryGetValue(e.TreeId, out var view)) return;
+        Log.Debug($"Tree #{tree.Id} felled at band {e.FellBand}, {(e.Directed ? "directed" : "not directed")}, fall {Mathf.RadToDeg(e.FallAngle):0}°, face {(tree.FaceAngle is float f ? Mathf.RadToDeg(f).ToString("0") : "-")}°");
         var logSpan = tree.Pieces.FirstOrDefault(p => !p.IsStump);
         view.Rebuild(tree); // now a stump
 
@@ -173,6 +176,7 @@ public partial class TreeManager : Node3D
             AddChild(piece);
             piece.Init(tree, logSpan, view.GlobalTransform);
             piece.Impact += OnPieceImpact;
+            piece.Settled += OnPieceSettled;
             _pieces[(tree.Id, logSpan.Start)] = piece;
 
             // Hinge on the stump: the tree tips toward the face notch, then tears free.
@@ -246,6 +250,7 @@ public partial class TreeManager : Node3D
             piece.AngularVelocity = old.AngularVelocity;
             piece.Landed = old.Landed;
             piece.Impact += OnPieceImpact;
+            piece.Settled += OnPieceSettled;
             _pieces[(tree.Id, span.Start)] = piece;
             // Small pop apart so the split reads clearly.
             var (a, b) = piece.AxisWorld();
@@ -274,11 +279,30 @@ public partial class TreeManager : Node3D
         Vector3 foliage = piece.GlobalTransform * BranchMeshBuilder.FoliageCenter(tree, branch);
         Vector3 dirWorld = (piece.GlobalBasis * BranchMeshBuilder.Direction(branch)).Normalized();
         FxManager.Instance?.Leaves(foliage, branch.FoliageSize, colors.Crown);
+        if (e.PlayerId == Simulation.WorldPlayerId) return; // crushed under the log: just a leaf burst
         FxManager.Instance?.Chips(basePoint, dirWorld, colors.Wood, colors.Bark, 0.6f);
         FxManager.Instance?.BranchSnap(basePoint);
         if (BranchMeshBuilder.BuildSingle(tree, branch) is { } mesh)
             FxManager.Instance?.BranchDebris(mesh, new Transform3D(piece.GlobalBasis, basePoint), dirWorld, branch.Length, piece.LinearVelocity);
         piece.ApplyImpulse(-dirWorld * piece.Mass * 0.01f, basePoint - piece.GlobalPosition);
+    }
+
+    /// <summary>
+    /// Branches crushed under a fallen tree break off (real trees do too). Otherwise they'd be
+    /// buried and impossible to limb. Physics outcome → world command; in co-op only the host does this.
+    /// </summary>
+    private void OnPieceSettled(TreePiece piece)
+    {
+        var tree = Data(piece.TreeId);
+        if (tree == null || SnapDown.Value > 1f) return;
+        var crushed = tree.BranchesOn(piece.Span)
+            .Where(b => !b.IsTop && (piece.GlobalBasis * BranchMeshBuilder.Direction(b)).Normalized().Dot(Vector3.Down) > SnapDown.Value)
+            .Select(b => b.Index).ToList();
+        Log.Debug($"Log {piece.Name} settled: {crushed.Count} crushed branches snap off");
+        if (crushed.Count == 0) return;
+        foreach (int index in crushed) Sim.Execute(new LimbCommand(tree.Id, index), Simulation.WorldPlayerId);
+        Game.Instance.PumpSimEvents();
+        FxManager.Instance?.BranchSnap(piece.FoliageCenterWorld());
     }
 
     private void OnPieceLimbed(PieceLimbed e)

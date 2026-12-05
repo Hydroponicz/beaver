@@ -16,7 +16,7 @@ namespace Beaver.Trees;
 public partial class TreePiece : RigidBody3D
 {
     private static readonly CVar<float> HingeBreakAngle = new CVar<float>("tree.hinge_break", 55f, "Degrees of tilt before the falling tree tears off the stump").WithRange(5f, 89f);
-    private static readonly CVar<float> BranchHitbox = new CVar<float>("tree.branch_hitbox", 0.45f, "Branch hitbox radius as a fraction of its foliage size").WithRange(0.05f, 2f);
+    private static readonly CVar<float> BranchHitbox = new CVar<float>("tree.branch_hitbox", 1.15f, "Branch hitbox size relative to the visible branch (aim forgiveness)").WithRange(0.5f, 3f);
     private static readonly CVar<float> ImpactThreshold = new CVar<float>("tree.impact_speed", 1.5f, "Minimum velocity change that counts as an impact (m/s)").WithRange(0.1f, 20f);
 
     public int TreeId { get; private set; }
@@ -25,6 +25,11 @@ public partial class TreePiece : RigidBody3D
     public float BandHeight { get; private set; }
     public HingeJoint3D? Joint { get; set; }
     public bool Landed { get; set; }
+    private double _freeSince = -1; // when it stopped hanging on the stump hinge
+    private bool _settledRaised;
+
+    /// <summary>Raised once, after the piece is free of the stump and has come (mostly) to rest.</summary>
+    public event Action<TreePiece>? Settled;
 
     private TreeColors _colors;
     private int _seed;
@@ -97,15 +102,11 @@ public partial class TreePiece : RigidBody3D
         foreach (var b in branches)
         {
             if (_branchShapes.ContainsKey(b.Index)) continue;
-            Vector3 a = BranchMeshBuilder.BasePoint(tree, b);
-            Vector3 dir = BranchMeshBuilder.Direction(b);
-            float radius = Mathf.Clamp(b.FoliageSize * BranchHitbox.Value, 0.1f, 0.8f);
-            float length = b.Length;
+            // Hitbox = the shape you see (a pine branch is a wide wedge of foliage, not a stick).
             var shape = new CollisionShape3D
             {
                 Name = $"Branch{b.Index}",
-                Shape = new CapsuleShape3D { Radius = radius, Height = Mathf.Max(length, radius * 2.01f) },
-                Transform = new Transform3D(BranchMeshBuilder.AlongY(dir), a + dir * length * 0.5f),
+                Shape = new ConvexPolygonShape3D { Points = BranchMeshBuilder.HullPoints(tree, b, BranchHitbox.Value) },
             };
             shape.SetMeta(TreeMeta.Branch, b.Index);
             _branchArea.AddChild(shape);
@@ -182,6 +183,15 @@ public partial class TreePiece : RigidBody3D
     public override void _PhysicsProcess(double delta)
     {
         _impactCooldown -= delta;
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (Joint == null && _freeSince < 0) _freeSince = now;
+        double free = _freeSince < 0 ? 0 : now - _freeSince;
+        if (!_settledRaised && free > 0.5
+            && (Sleeping || (LinearVelocity.Length() < 0.3f && AngularVelocity.Length() < 0.3f) || free > 3.0))
+        {
+            _settledRaised = true;
+            Settled?.Invoke(this);
+        }
         if (Joint == null) return;
         _jointTime += delta;
         float tilt = Mathf.RadToDeg(GlobalBasis.Y.AngleTo(Vector3.Up));

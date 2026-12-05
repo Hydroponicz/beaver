@@ -16,6 +16,8 @@ namespace Beaver.UI;
 /// One-time contextual hints, shown at the bottom of the screen. Text lives in data/hints.json;
 /// {action} tokens show the right button for the current device. Seen hints are remembered
 /// in settings (per machine/player), so they never nag twice.
+/// A hint with "until" stays on screen until the player has done it (e.g. the notch hint stays
+/// until the tree falls); others stay long enough to read. Hints are never cut short by newer ones.
 /// </summary>
 public partial class Hints : Control
 {
@@ -26,13 +28,17 @@ public partial class Hints : Control
     private static readonly CVar<float> ReadSpeed = new CVar<float>("hints.read_speed", 16f, "Characters per second used to decide how long a hint stays").WithRange(1f, 100f);
 
     private static readonly Regex Token = new(@"\{(\w+)\}");
-    private readonly Dictionary<string, string> _texts = new();
+    private sealed record HintDef(string Text, string? Until, float MaxSeconds);
+
+    private readonly Dictionary<string, HintDef> _hints = new();
     private readonly Queue<string> _queue = new();
     private PanelContainer _panel = null!;
     private Label _label = null!;
     private string? _current;
-    private float _timeLeft;
     private float _shownFor;
+    private bool _done;      // the "until" action happened while showing
+    private bool _closing;   // fading out
+    private Tween? _tween;
     private const float MinShowTime = 2.5f;
 
     public override void _EnterTree() => Instance = this;
@@ -44,6 +50,7 @@ public partial class Hints : Control
         events.Unsubscribe<FaceNotched>(OnNotched);
         events.Unsubscribe<TreeFelled>(OnFelled);
         events.Unsubscribe<PieceLimbed>(OnLimbed);
+        events.Unsubscribe<BranchCut>(OnBranchCut);
     }
 
     public override void _Ready()
@@ -69,6 +76,7 @@ public partial class Hints : Control
         events.Subscribe<FaceNotched>(OnNotched);
         events.Subscribe<TreeFelled>(OnFelled);
         events.Subscribe<PieceLimbed>(OnLimbed);
+        events.Subscribe<BranchCut>(OnBranchCut);
     }
 
     private void Load()
@@ -78,7 +86,11 @@ public partial class Hints : Control
         if (f == null) { Log.Error($"Missing {path}"); return; }
         using var doc = JsonDocument.Parse(f.GetAsText(), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         foreach (var h in doc.RootElement.GetProperty("hints").EnumerateArray())
-            _texts[h.GetProperty("id").GetString()!] = h.GetProperty("text").GetString()!;
+        {
+            string? until = h.TryGetProperty("until", out var u) ? u.GetString() : null;
+            float max = h.TryGetProperty("maxSeconds", out var m) ? m.GetSingle() : 30f;
+            _hints[h.GetProperty("id").GetString()!] = new HintDef(h.GetProperty("text").GetString()!, until, max);
+        }
     }
 
     private static HashSet<string> SeenSet() =>
@@ -87,7 +99,7 @@ public partial class Hints : Control
     /// <summary>Queue a hint if it hasn't been seen. <paramref name="force"/> ignores seen/enabled.</summary>
     public void Show(string id, bool force = false)
     {
-        if (!_texts.ContainsKey(id)) { Log.Warn($"Unknown hint '{id}'"); return; }
+        if (!_hints.ContainsKey(id)) { Log.Warn($"Unknown hint '{id}'"); return; }
         if (!force && (!HintsEnabled.Value || SeenSet().Contains(id) || _current == id || _queue.Contains(id))) return;
         var seen = SeenSet();
         if (seen.Add(id)) Seen.Value = string.Join(",", seen);
@@ -97,16 +109,41 @@ public partial class Hints : Control
     private static string Format(string text) =>
         Token.Replace(text, m => InputMap.HasAction(m.Groups[1].Value) ? InputPrompts.For(m.Groups[1].Value) : m.Value);
 
-    private void OnNotched(FaceNotched e) { if (e.PlayerId == Simulation.LocalPlayerId) Show("notch"); }
+    /// <summary>The player did something: finishes the current hint if it was waiting for it, and drops queued ones that are now pointless.</summary>
+    public void Complete(string action)
+    {
+        if (_current != null && _hints[_current].Until == action) _done = true;
+        if (_queue.Any(id => _hints[id].Until == action))
+        {
+            var keep = _queue.Where(id => _hints[id].Until != action).ToList();
+            _queue.Clear();
+            foreach (var id in keep) _queue.Enqueue(id);
+        }
+    }
+
+    private void OnNotched(FaceNotched e)
+    {
+        if (e.PlayerId != Simulation.LocalPlayerId) return;
+        Complete("notched");
+        Show("notch");
+    }
 
     private void OnFelled(TreeFelled e)
     {
         if (e.PlayerId != Simulation.LocalPlayerId) return;
+        Complete("felled");
         Show(e.Directed ? "fell_directed" : "fell_toward");
         Show("limb");
     }
 
-    private void OnLimbed(PieceLimbed e) { if (e.PlayerId == Simulation.LocalPlayerId) Show("limbed"); }
+    private void OnBranchCut(BranchCut e) { if (e.PlayerId == Simulation.LocalPlayerId) Complete("branch_cut"); }
+
+    private void OnLimbed(PieceLimbed e)
+    {
+        if (e.PlayerId != Simulation.LocalPlayerId) return;
+        Complete("limbed");
+        Show("limbed");
+    }
 
     public override void _Process(double delta)
     {
@@ -116,31 +153,43 @@ public partial class Hints : Control
 
         if (_current == null)
         {
-            if (_queue.Count == 0) return;
+            if (_closing || _queue.Count == 0) return;
             _current = _queue.Dequeue();
-            _timeLeft = MinShowTime + _texts[_current].Length / ReadSpeed.Value;
             _shownFor = 0;
-            var tween = _panel.CreateTween();
-            tween.TweenProperty(_panel, "modulate:a", 1f, 0.25f);
+            _done = false;
+            Fade(1f, 0.25f);
         }
 
         // Re-format every frame so prompts follow the active device.
-        _label.Text = Format(_texts[_current]);
+        var def = _hints[_current];
+        _label.Text = Format(def.Text);
         _panel.ResetSize();
         var vp = GetViewport().GetVisibleRect().Size;
         _panel.Position = new Vector2((vp.X - _panel.Size.X) * 0.5f, vp.Y * 0.74f);
 
-        _timeLeft -= (float)delta;
         _shownFor += (float)delta;
-        // A newer hint is waiting (the player has moved on): don't hold it back.
-        if (_queue.Count > 0 && _shownFor >= MinShowTime) _timeLeft = 0;
-        if (_timeLeft <= 0)
-        {
-            _current = null;
-            var tween = _panel.CreateTween();
-            tween.TweenProperty(_panel, "modulate:a", 0f, 0.35f);
-            tween.TweenInterval(0.3f); // small gap between queued hints
-        }
+        if (_closing) return;
+        float readTime = MinShowTime + def.Text.Length / ReadSpeed.Value;
+        bool finished = def.Until == null
+            ? _shownFor >= readTime
+            : (_done && _shownFor >= MinShowTime) || _shownFor >= def.MaxSeconds;
+        if (finished) Close();
+    }
+
+    private void Close()
+    {
+        _closing = true;
+        Fade(0f, 0.3f, () => { _current = null; _closing = false; }, gap: 0.35f);
+    }
+
+    /// <summary>One tween at a time: overlapping fades could leave a hint invisible.</summary>
+    private void Fade(float alpha, float seconds, System.Action? then = null, float gap = 0f)
+    {
+        _tween?.Kill();
+        _tween = _panel.CreateTween();
+        _tween.TweenProperty(_panel, "modulate:a", alpha, seconds);
+        if (gap > 0) _tween.TweenInterval(gap);
+        if (then != null) _tween.TweenCallback(Callable.From(then));
     }
 
     private static TreeData? TreeManagerData(int id) => Beaver.Trees.TreeManager.Instance?.Data(id);
@@ -161,16 +210,16 @@ public partial class Hints : Control
     private static string ShowCmd(string id)
     {
         if (Instance == null) return "No HUD.";
-        if (!Instance._texts.ContainsKey(id)) return $"Unknown hint. Known: {string.Join(", ", Instance._texts.Keys)}";
+        if (!Instance._hints.ContainsKey(id)) return $"Unknown hint. Known: {string.Join(", ", Instance._hints.Keys)}";
         Instance.Show(id, force: true);
         return $"Showing '{id}'.";
     }
 
-    [ConCommand("hints.list", "List hints and whether they've been seen")]
+    [ConCommand("hints.list", "List hints: > on screen now, x already seen")]
     private static string ListCmd()
     {
         if (Instance == null) return "No HUD.";
         var seen = SeenSet();
-        return string.Join("\n", Instance._texts.Keys.Select(k => $"  {(seen.Contains(k) ? "x" : " ")} {k}"));
+        return string.Join("\n", Instance._hints.Select(h => $"  {(Instance._current == h.Key ? ">" : seen.Contains(h.Key) ? "x" : " ")} {h.Key}{(h.Value.Until != null ? $" (until {h.Value.Until})" : "")}"));
     }
 }

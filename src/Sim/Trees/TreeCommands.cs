@@ -93,7 +93,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
         {
             // Felling from the opposite side of your notch is proper technique, whichever rule triggers first.
             bool fromBack = tree.FaceAngle is float face
-                && MathF.Abs(MathF.IEEERemainder(Angle - face, MathF.Tau)) >= MathF.PI * 2f / 3f;
+                && MathF.Abs(MathF.IEEERemainder(Angle - face, MathF.Tau)) >= ChopRules.BackCutAngle.Value * MathF.PI / 180f;
             if (fraction < ChopRules.FellThreshold.Value && weakBand >= 0) Fell(ctx, tree, weakBand, tree.FaceAngle ?? Angle, directed: fromBack);
             else if (IsHingeReleased(tree, grid, band)) Fell(ctx, tree, band, tree.FaceAngle!.Value, directed: true);
         }
@@ -141,7 +141,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
         if (bestDepth < 0.01f) return HitQuality.Normal;
         float diff = MathF.Abs(MathF.IEEERemainder(angle - bestAngle, MathF.Tau));
         if (diff <= ChopRules.CleanAngleTolerance.Value * MathF.PI / 180f && grid.DepthAt(band, angle) > 0.005f) return HitQuality.Clean;
-        if (diff >= MathF.PI * 2f / 3f) return HitQuality.BackCut;
+        if (diff >= ChopRules.BackCutAngle.Value * MathF.PI / 180f) return HitQuality.BackCut;
         return HitQuality.Normal;
     }
 

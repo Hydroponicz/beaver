@@ -87,6 +87,24 @@ public static class BranchMeshBuilder
         return builder.ToMesh();
     }
 
+    /// <summary>
+    /// Points for a hitbox that matches what you see (tree-local): the branch's own vertices,
+    /// pushed out from their center by <paramref name="inflate"/> so aiming is forgiving.
+    /// </summary>
+    public static Vector3[] HullPoints(TreeData tree, Branch b, float inflate)
+    {
+        var builder = new Builder();
+        AddBranch(builder, tree, b, Vector3.Zero);
+        var unique = new HashSet<Vector3>(builder.Verts);
+        var center = Vector3.Zero;
+        foreach (var v in unique) center += v;
+        center /= Mathf.Max(1, unique.Count);
+        var points = new Vector3[unique.Count];
+        int i = 0;
+        foreach (var v in unique) points[i++] = center + (v - center) * inflate;
+        return points;
+    }
+
     private static void AddBranch(Builder m, TreeData tree, Branch b, Vector3 offset)
     {
         var def = tree.SpeciesDef;

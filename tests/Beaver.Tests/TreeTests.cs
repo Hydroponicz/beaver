@@ -133,6 +133,20 @@ public class TreeTests
     }
 
     [Fact]
+    public void Back_Cut_From_Behind_And_A_Bit_To_The_Side_Still_Counts()
+    {
+        // Third-person aim: notch at 79°, "back" swings landed at -170° (111° away) in a real run.
+        var (sim, tree) = MakeTree(11, 0.24f);
+        float face = 79f * MathF.PI / 180f, back = -170f * MathF.PI / 180f;
+        for (int i = 0; i < 4; i++) sim.Execute(new ChopCommand(tree.Id, 1.05f, face));
+        for (int i = 0; i < 40 && tree.State == TreeState.Standing; i++) sim.Execute(new ChopCommand(tree.Id, 0.85f, back));
+        var events = new List<SimEvent>();
+        sim.DrainEvents(events);
+        Assert.Contains(events.OfType<TreeHit>(), h => h.Quality == HitQuality.BackCut);
+        Assert.True(events.OfType<TreeFelled>().Single().Directed);
+    }
+
+    [Fact]
     public void Face_Notch_Is_Announced_Once()
     {
         var (sim, tree) = MakeTree();
