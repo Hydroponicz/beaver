@@ -101,8 +101,16 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 
 - 2026-12-05 — Guide/limbing playtest: first-try perfect fell. Fixed: hints skipped/invisible (now wait for the action), upward branches hard to target (hitboxes match visible branch), back cut accepted from 100° (was 120°), crushed branches snap off on landing.
 
+- 2026-12-05 — M2 scope agreed:
+  - Move logs by **dragging** (hold Interact on a log) and rolling (kept). Heavier logs drag slower.
+  - **Sell area** near camp: logs put inside are sold **instantly** for cash. Later: log trucks haul to selling points (NPC or player-driven). Drag distance grows as the forest near camp is cleared, which is the natural motivation for trucks/roads.
+  - **No regrowth yet.** Undecided between procedural maps + replanting vs. map reset + prestige.
+  - **Starting area is sparse**; the forest gets denser further out. Pulls players deeper, and later toward roads and elevation (cable yarders).
+- 2026-12-05 — Idea for ~1.0 (with day/night): players build homes/sleeping quarters at their operation to skip the night.
+
 ## Open questions
 - Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.
+- Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
 - Sci-fi tone and the story bridge to it.
 - Minimum hardware target (proposal: Steam Deck must run at 60 fps at low settings, 30 minimum).
