@@ -9,6 +9,7 @@
     { "id": "fell_toward",                     "text": "It fell your way! Next time, back cut opposite your notch so it drops away from you." },
     { "id": "fell_directed",                   "text": "Perfect fell! Notch + back cut = you choose where it lands." },
     { "id": "limb",     "until": "branch_cut", "text": "Chop the branches off the fallen tree (limbing). Limbed logs are worth more." },
+    { "id": "guide_off",                       "text": "You've got the hang of felling! The guide arrows are off now. Turn them back on any time with guide.felling 2 (settings menu later)." },
     { "id": "limbed",                          "text": "Limbed! Chop across the log to cut it shorter, and walk into logs to roll them out of the way." }
   ]
 }

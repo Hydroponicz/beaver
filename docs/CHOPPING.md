@@ -70,5 +70,5 @@ and its fall parameters; everyone else plays the fall.
 
 ## Felling guide and hints (built)
 - `FellingGuide`: spray-paint style. Aiming at an un-notched tree shows a faint arrow toward you ("notch here, it falls this way"). After the face notch: a solid arrow as long as the tree (where it lands) and a blue paint line on the back of the trunk, just above the notch ("back cut here").
-- Setting `guide.felling`: 0 off / 1 until learned (default: hides after `guide.learn_target` = 3 directed fells) / 2 always. Per player, not a difficulty mode.
+- Setting `guide.felling`: 0 off / 1 until learned (default: hides after `guide.learn_target` = 3 directed fells) / 2 always. Per player, not a difficulty mode. When it retires itself, a hint says so and how to turn it back on (playtest: the line "disappeared" with no explanation).
 - First-time hints (`data/hints.json`, shown once each): chop, notch, fell_toward / fell_directed, limb, limbed. A hint with `until` stays until the player does it (notch hint until the tree falls, limb hint until the first branch is cut); others stay long enough to read. Never cut short by newer hints (playtest: boxes were skipped/invisible).

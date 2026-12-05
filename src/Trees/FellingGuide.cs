@@ -72,7 +72,11 @@ public partial class FellingGuide : Node3D
     private void OnFelled(TreeFelled e)
     {
         if (e.TreeId == _focusTree) _focusTree = -1;
-        if (e.PlayerId == Simulation.LocalPlayerId && e.Directed) Learned.Value = Learned.Value + 1;
+        if (e.PlayerId != Simulation.LocalPlayerId || !e.Directed) return;
+        bool wasShowing = Enabled;
+        Learned.Value = Learned.Value + 1;
+        // Never switch the guide off silently: say so, and how to bring it back.
+        if (wasShowing && !Enabled) Beaver.UI.Hints.Instance?.Show("guide_off", force: true);
     }
 
     public override void _Process(double delta)
