@@ -1,0 +1,92 @@
+# Design Document
+
+## Elevator pitch
+A 3D co-op incremental tycoon about building a timber empire. Start with an axe in a
+forest, graduate to a chainsaw, then operate and automate real forestry machines
+(cable yarders, harvesters, forwarders), truck logs to sawmills you build, and expand
+into factories (furniture and more), eventually reaching near-future/sci-fi machinery.
+
+## Design pillars
+1. **Chopping is the hook.** The first minutes must feel incredible: responsive hits, deep notching, flying chips, satisfying falls. See `CHOPPING.md`.
+2. **Do it by hand → automate it → do the next thing by hand.** Each new tier starts hands-on; the previous tier becomes automation the player pays for.
+3. **No chores.** Anything repetitive must eventually be automatable (NPC drivers, crews, factories).
+4. **Fun and performance above everything.**
+5. **Better with friends.** Co-op (Steam), designed and tested for 4, aiming for 8.
+
+## Genre definition
+**Incremental tycoon, not a pure idler.** No offline progress. The "idle" layer is
+the **sawmill and endgame factories**, which run and generate value while players
+are busy elsewhere in the same session.
+
+## Core supply chain
+Forest → fell → limb/buck → skid/yard → landing → truck → sawmill → lumber →
+sell OR feed factories (furniture, etc.) → money → upgrades/expansion.
+Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets).
+
+## Progression tiers (draft)
+| Tier | Player does by hand | Becomes automated by |
+|---|---|---|
+| 1. Axe | Fell, limb, buck small trees | Hired choppers |
+| 2. Chainsaw | Fell bigger trees faster | Chainsaw crews |
+| 3. Skidding/forwarding | Drive forwarder/skidder | NPC drivers |
+| 4. Cable yarding | Operate yarder on slopes | NPC operators |
+| 5. Harvester | Operate cut-to-length harvester | NPC operators |
+| 6. Trucking | Drive log trucks to the mill | NPC truck drivers (wages) |
+| 7. Sawmill & factories | Build/design production | Runs continuously (idle layer) |
+| 8. Near-future / sci-fi | Drones, AI harvesters, etc. | TBD |
+
+## NPC workers
+- Players hire NPC drivers/operators for vehicles and machines.
+- **Wages are an ongoing money sink**, which keeps automation balanced: automating is a choice with a cost.
+- NPC vehicles follow routes/roads defined by players. When no player is near, they are simulated abstractly (travel time along the route), not with full physics.
+- To decide: NPC skill levels / upgrades, whether NPCs are slower than a good player.
+
+## Factories (idle layer)
+- Sawmill first, then factories such as a furniture factory, with more to brainstorm.
+- **Keep chains short** (2–4 steps). We are not building a belt-logistics factory game; buildings link abstractly or with simple connections.
+
+## Co-op
+- Steam lobbies, host-authoritative simulation.
+- Each player's machine simulates the vehicle that player is driving and sends its position to everyone else (cheating doesn't matter in co-op).
+- Tree chopping syncs as hit events (position, angle, force), not meshes. Deformation is deterministic, so every machine rebuilds the same tree.
+- Open issues (save ownership, players at different progress levels) are deferred.
+
+## Camera
+- **Proposed:** first-person on foot (precise notch aiming, maximum physicality), third-person/cab camera in vehicles, overview/tycoon camera for planning roads and factories. *Awaiting producer confirmation.*
+
+## Art
+- Stylized low-poly. Meshy (paid plan, commercial use) for characters, tools, vehicles, buildings and props. Claude cleans assets in Blender.
+- Trees are generated procedurally in code. See `ART_GUIDE.md`.
+- Steam store page must include an AI-generated content disclosure.
+
+## Milestones
+| # | Goal | Check before moving on |
+|---|---|---|
+| M0 | Foundation: project, input, debug console, events, save skeleton, sim/display split | Console + device switching work |
+| M1 | The Chop: one procedural tree, notching, chips, felling | Is chopping one tree fun for 2 minutes? |
+| M2 | Core loop: forest, wood, selling, axe upgrades | Fun for 15 minutes? |
+| M3 | Chainsaw + data-driven upgrades | Feels like a power spike? |
+| M4 | First automation: hired choppers, wages | Automation feels rewarding, not like losing the fun |
+| M5 | Vehicles: skidder/forwarder, trucking, NPC drivers, roads | Driving fun; NPCs remove the chore |
+| M6 | Sawmill + first factory (idle layer) | |
+| M7 | Yarder, harvester, more factories | |
+| M8 | Sci-fi tier, prestige (TBD) | |
+| M9 | Co-op | |
+| M10 | Steam: achievements, cloud saves, settings, demo | |
+
+## Decisions log
+- 2026-12-05 — 3D, Godot 4.7.2 C#. Producer = vision; Claude = everything else.
+- 2026-12-05 — Branches: `preview` (dev) → `main` (approved). Claude asks before merging.
+- 2026-12-05 — Stylized low-poly; Meshy for assets; Claude does Blender cleanup.
+- 2026-12-05 — Trees procedural in code (Claude's call) for notching, variety and performance.
+- 2026-12-05 — No offline progress. Idle layer = sawmill + factories during sessions.
+- 2026-12-05 — Co-op: no hard cap in code, design/test for 4, target 8.
+- 2026-12-05 — NPC drivers with wages solve the trucking chore and act as a money sink.
+- 2026-12-05 — Chopping inspired by the feel of survival games like The Forest, with deeper chipping and notching. Our own implementation and art.
+
+## Open questions
+- Camera confirmation (see above).
+- Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
+- Sci-fi tone and the story bridge to it.
+- Minimum hardware target (proposal: Steam Deck must run at 60 fps at low settings, 30 minimum).
+- Full factory list beyond the sawmill and furniture factory.
