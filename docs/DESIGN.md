@@ -112,9 +112,19 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Money shows top-right, counts up and pops on income; sales show a floating "+$" (green = limbed) and a cash sound.
   - Lying logs are saved (position/rotation) and come back on load.
 - 2026-12-05 — Idea for ~1.0 (with day/night): players build homes/sleeping quarters at their operation to skip the night.
+- 2026-12-05 — **World (producer decision):** every save is a procedurally generated, forested, mountainous area of about **8 × 8 km**, from a seed.
+  - The log yard always spawns at **low elevation** (valley floor).
+  - Trees get **bigger and denser the farther they are from the yard**, so hauling (trucks) and a real operation become necessary.
+  - Later, players **carve paths and logging roads** for vehicles.
+  - Claude's proposed build plan (not yet agreed):
+    - M2 part 2 lays the foundation with the **real generator at a smaller size (~2 × 2 km)**: seed → heightmap + tree data, chunked terrain with LOD, MultiMesh tree chunks, and trees streaming in and out around the player. The world is stored as **seed + changes** (cut trees, moved logs), so saves stay small.
+    - Grow to 8 × 8 km once streaming holds 60 fps.
+    - Roads come with vehicles (M5): carving = clearing trees + flattening/grading terrain along a path. Roads before vehicles would have nothing to use them.
+  - Risks: walking 8 km on foot is slow and could feel empty, so the map needs landmarks/variety. Slopes need player controller and log rolling work (logs rolling downhill could be fun). In co-op, players far apart mean physics/streaming around every player on the host.
 
 ## Open questions
 - Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.
+- When to build the full 8 km world, and the terrain tech (our own chunked heightmap vs. the Terrain3D plugin).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
 - Sci-fi tone and the story bridge to it.
