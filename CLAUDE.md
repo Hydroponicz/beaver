@@ -17,7 +17,7 @@ and update the docs once agreed.
 
 ## Tech
 - Engine: **Godot 4.7.2, C# (.NET)**. 3D.
-- Claude cannot run Godot in its environment: the producer runs builds and reports errors and how things feel. Make every gameplay value tunable live from the debug console.
+- Claude can run Godot headless/software-rendered for smoke tests and screenshots (see below), but cannot feel the game, use real input devices or measure real GPU performance. The producer playtests and reports how things feel. Make every gameplay value tunable live from the debug console.
 
 ## Engineering rules (non-negotiable)
 1. **Simulation and presentation stay separate.** Game state and rules live in plain C# (`src/Sim/`) with no node references. Godot nodes only render state and send input/commands. This enables co-op, tests and performance.
