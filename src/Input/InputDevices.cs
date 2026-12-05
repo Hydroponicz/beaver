@@ -144,6 +144,16 @@ public partial class InputDevices : Node
         return $"Simulated {key}";
     }
 
+    [ConCommand("input.hold", "Hold an input action for some seconds (for automated tests): input.hold <action> <seconds>")]
+    private static string Hold(string action, float seconds)
+    {
+        if (!InputMap.HasAction(action)) return $"Unknown action '{action}'. See input.bindings.";
+        Godot.Input.ActionPress(action);
+        var tree = (SceneTree)Engine.GetMainLoop();
+        tree.CreateTimer(seconds, processAlways: true, processInPhysics: true).Timeout += () => Godot.Input.ActionRelease(action);
+        return $"Holding {action} for {seconds}s";
+    }
+
     [ConCommand("input.bindings", "List every binding of every action (all devices)")]
     private static string BindingsCmd()
     {

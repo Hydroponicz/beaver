@@ -376,6 +376,16 @@ public partial class TreeManager : Node3D
         return $"Felled #{t.Id}.";
     }
 
-    [ConCommand("tree.logs", "Count physical log pieces")]
-    private static string Logs() => $"{Instance?._pieces.Count ?? 0} log pieces, {Instance?._views.Count ?? 0} trees/stumps.";
+    [ConCommand("tree.logs", "List physical log pieces (position, mass)")]
+    private static string Logs()
+    {
+        if (Instance == null) return "No tree manager.";
+        var sb = new System.Text.StringBuilder($"{Instance._pieces.Count} log pieces, {Instance._views.Count} trees/stumps.");
+        foreach (var piece in Instance._pieces.Values)
+        {
+            var p = piece.GlobalPosition;
+            sb.Append($"\n  {piece.Name}: ({p.X:0.00}, {p.Y:0.00}, {p.Z:0.00}) {piece.Mass:0} kg{(piece.Sleeping ? " sleeping" : "")}");
+        }
+        return sb.ToString();
+    }
 }

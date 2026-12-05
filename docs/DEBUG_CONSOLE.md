@@ -49,11 +49,11 @@ Add after `--` in the editor's run arguments or on the command line:
 | Economy | `give`, `setres`, `wallet`, `newgame` |
 | Saves | `save [slot]`, `load [slot]`, `saves`, `save.delete` |
 | Simulation | `sim.info`, `sim.pause`, `sim.step`, var `sim.tickrate` |
-| Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` |
+| Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` (incl. `player.push_force`, `player.push_max_speed` for shoving logs) |
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
-| Input | `input.simkey`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
+| Input | `input.simkey`, `input.hold <action> <s>`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |
-| Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.logs`; vars `tree.*` (sway, hinge_break, fall_push, impact_speed, spacing) |
+| Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.logs` (positions + mass); vars `tree.*` (sway, hinge_break, fall_push, impact_speed, spacing) |
 | Chopping rules | vars `chop.*` (bite, notch_height, notch_widen, clean_bonus, clean_angle, backcut_bonus, backcut_fell_depth, fell_threshold, buck_threshold, face_depth, min_log_bands) |
 | Axe | `axe.swing`, `axe.debug`; vars `axe.*` (windup, strike, recover, hitstop, hitstop_global, reach, power, move_mult, assist_mouse, assist_pad, shake, fov_kick, rumble) |
 | FX / audio | `fx.test`; vars `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `audio.volume` (0–1), `audio.mute`, `audio.chop_pitch_var`; aliases `mute` (toggle), `quiet` (20%), `loud` (80%). Tip: `bind m mute` |
