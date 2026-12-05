@@ -6,9 +6,8 @@ using Godot;
 namespace Beaver.World;
 
 /// <summary>
-/// M0 test map built in code: ground, sky, sun, a few scale-reference props and the player.
-/// Placeholder only. Real levels will be authored scenes, and real trees are procedural
-/// and MultiMesh-rendered (M1/M2).
+/// Test map built in code: ground, sky, sun, crates, a forest of choppable trees and the player.
+/// Placeholder only: real levels will be authored scenes, and the forest moves to MultiMesh in M2.
 /// </summary>
 public partial class TestWorld : Node3D
 {
@@ -24,6 +23,17 @@ public partial class TestWorld : Node3D
         BuildEnvironment();
         BuildGround();
         BuildPlaceholders();
+
+        AddChild(new Beaver.Fx.FxManager { Name = "Fx" });
+        AddChild(new Beaver.Trees.TreeManager { Name = "Trees" });
+        AddChild(new Beaver.UI.Hud { Name = "Hud" });
+        if (Game.Instance.Sim.State.Trees.Count == 0)
+        {
+            // A practice tree right in front of the spawn, plus a small forest around it.
+            Game.Instance.Sim.Execute(new Beaver.Sim.Trees.SpawnTreeCommand("pine", 0, 0, 2.6f, 0.4f, 11f, 0.24f, 42));
+            Beaver.Trees.TreeManager.SpawnForest(new Vector3(0, 0, 4), 18, 26f, new Random(7), clearRadius: 6f);
+            Game.Instance.PumpSimEvents();
+        }
 
         var player = new PlayerController { Name = "Player", Position = new Vector3(0, 0.1f, 6) };
         AddChild(player);
@@ -84,7 +94,11 @@ public partial class TestWorld : Node3D
     private void BuildGround()
     {
         var ground = new StaticBody3D { Name = "Ground" };
+        ground.CollisionLayer = Beaver.Core.Layers.World;
+        ground.AddToGroup("ground");
         ground.AddChild(new CollisionShape3D { Shape = new WorldBoundaryShape3D() });
+        // Lets GPU particles (wood chips, leaves) land on the ground instead of falling through.
+        AddChild(new GpuParticlesCollisionBox3D { Size = new Vector3(400, 2, 400), Position = new Vector3(0, -1, 0) });
         ground.AddChild(new MeshInstance3D
         {
             Mesh = new PlaneMesh { Size = new Vector2(400, 400) },
@@ -95,31 +109,12 @@ public partial class TestWorld : Node3D
 
     private void BuildPlaceholders()
     {
-        var bark = new StandardMaterial3D { AlbedoColor = new Color("7A5A40"), Roughness = 1f };
-        var leaves = new StandardMaterial3D { AlbedoColor = new Color("2F5A3A"), Roughness = 1f };
         var crate = new StandardMaterial3D { AlbedoColor = new Color("E8C48A"), Roughness = 1f };
-        var rng = new Random(1234);
-
-        // Placeholder "trees" for scale and camera-collision testing. Not the real tree system.
-        for (int i = 0; i < 24; i++)
-        {
-            float angle = (float)(rng.NextDouble() * Math.Tau);
-            float dist = 10f + (float)rng.NextDouble() * 30f;
-            float height = 6f + (float)rng.NextDouble() * 6f;
-            float radius = 0.25f + (float)rng.NextDouble() * 0.2f;
-            var pos = new Vector3(Mathf.Cos(angle) * dist, 0, Mathf.Sin(angle) * dist);
-
-            var body = new StaticBody3D { Name = $"PlaceholderTree{i}", Position = pos };
-            body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = radius, Height = height }, Position = new Vector3(0, height / 2, 0) });
-            body.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = radius * 0.7f, BottomRadius = radius, Height = height, RadialSegments = 7 }, Position = new Vector3(0, height / 2, 0), MaterialOverride = bark });
-            body.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0f, BottomRadius = radius * 6f, Height = height * 0.6f, RadialSegments = 7 }, Position = new Vector3(0, height * 0.75f, 0), MaterialOverride = leaves });
-            AddChild(body);
-        }
 
         // 1 m crates for a sense of scale and something to jump on.
         for (int i = 0; i < 4; i++)
         {
-            var box = new StaticBody3D { Position = new Vector3(-3 + i * 1.5f, 0.5f + (i == 3 ? 1f : 0f), 0) };
+            var box = new StaticBody3D { Position = new Vector3(-6 + i * 1.5f, 0.5f + (i == 3 ? 1f : 0f), 4) };
             box.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = Vector3.One } });
             box.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One }, MaterialOverride = crate });
             AddChild(box);

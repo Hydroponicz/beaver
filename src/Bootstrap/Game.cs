@@ -65,6 +65,7 @@ public partial class Game : Node
         Console.FileReader = ReadScript;
 
         InputSetup.RegisterDefaults();
+        LoadData();
         int commandCount = Console.RegisterFromAssembly(Assembly.GetExecutingAssembly());
 
         Sim.TickRate = SimTickRate.Value;
@@ -99,9 +100,25 @@ public partial class Game : Node
         using (Profiler.Measure("Sim.Advance"))
             Sim.Advance(delta);
 
+        PumpSimEvents();
+    }
+
+    /// <summary>Publishes pending simulation events now (call after Sim.Execute for same-frame feedback).</summary>
+    public void PumpSimEvents()
+    {
         _eventBuffer.Clear();
         Sim.DrainEvents(_eventBuffer);
         foreach (var evt in _eventBuffer) Events.Publish(evt);
+    }
+
+    /// <summary>Loads data-driven content (species, later tools/machines/recipes).</summary>
+    private static void LoadData()
+    {
+        const string trees = "res://data/trees.json";
+        using var f = FileAccess.Open(trees, FileAccess.ModeFlags.Read);
+        if (f == null) { Log.Error($"Missing {trees}"); return; }
+        int n = Beaver.Sim.Trees.TreeSpeciesDb.LoadJson(f.GetAsText());
+        Log.Debug($"Loaded {n} tree species.");
     }
 
     public override void _Notification(int what)

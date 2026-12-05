@@ -83,6 +83,16 @@ public sealed class Simulation
     }
 
     /// <summary>
+    /// Runs a command immediately (host-authoritative). Used for player actions that need
+    /// zero-latency feedback, like axe hits. In co-op, clients will predict and send instead.
+    /// </summary>
+    public void Execute(ISimCommand command, int playerId = LocalPlayerId)
+    {
+        _pending.Enqueue((command, playerId));
+        FlushCommands();
+    }
+
+    /// <summary>
     /// Applies queued commands right now instead of on the next tick. For debug tools only
     /// (so chained console commands see each other's results); gameplay should just Submit.
     /// </summary>

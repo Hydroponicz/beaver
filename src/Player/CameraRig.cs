@@ -34,6 +34,20 @@ public partial class CameraRig : Node3D
     public static readonly CVar<bool> FirstPerson =
         new("cam.first_person", false, "First-person view (V / R3 toggles)", CVarFlags.Archive);
 
+    public static readonly CVar<float> ShakeStrength =
+        new CVar<float>("cam.shake", 1f, "Screen shake strength (0 = off, accessibility)", CVarFlags.Archive).WithRange(0f, 2f);
+    private static readonly CVar<float> ShakeMaxAngle =
+        new CVar<float>("cam.shake_angle", 3.5f, "Max shake rotation (degrees) at full trauma").WithRange(0f, 20f);
+    private static readonly CVar<float> ShakeDecay =
+        new CVar<float>("cam.shake_decay", 2.2f, "How fast shake fades (trauma per second)").WithRange(0.1f, 20f);
+
+    /// <summary>The active local camera rig (for shake from anywhere).</summary>
+    public static CameraRig? Current { get; private set; }
+
+    private float _trauma;
+    private float _fovKick;
+    private float _shakeTime;
+    private Node3D _mount = null!;
     private Node3D _target = null!;
     private Node3D _pitch = null!;
     private SpringArm3D _arm = null!;
@@ -59,14 +73,42 @@ public partial class CameraRig : Node3D
         _arm = new SpringArm3D { Name = "SpringArm", SpringLength = Distance.Value, Margin = 0.2f };
         _arm.AddExcludedObject(excludeFromCollision);
         _pitch.AddChild(_arm);
+        // The spring arm overwrites its child's transform, so the camera sits on a mount
+        // and shake rotates the camera relative to it.
+        _mount = new Node3D { Name = "Mount" };
+        _arm.AddChild(_mount);
         Camera = new Camera3D { Name = "Camera", Fov = Fov.Value, Near = 0.05f, Far = 2000f };
-        _arm.AddChild(Camera);
+        _mount.AddChild(Camera);
 
         _yaw = target.GlobalRotation.Y;
         _blend = FirstPerson.Value ? 1f : 0f;
     }
 
-    public override void _Ready() => Camera.MakeCurrent();
+    public override void _Ready()
+    {
+        Camera.MakeCurrent();
+        Current = this;
+    }
+
+    public override void _ExitTree()
+    {
+        if (Current == this) Current = null;
+    }
+
+    /// <summary>Adds screen shake (0-1). Shake intensity is trauma², so small hits stay subtle.</summary>
+    public void AddTrauma(float amount) => _trauma = Mathf.Clamp(_trauma + amount, 0f, 1f);
+
+    /// <summary>Momentary FOV change in degrees (negative = punch in).</summary>
+    public void KickFov(float degrees) => _fovKick += degrees;
+
+    /// <summary>Shake the local camera from a world-space event, fading with distance.</summary>
+    public static void ShakeAt(Vector3 source, float amount, float radius)
+    {
+        if (Current == null) return;
+        float d = Current.GlobalPosition.DistanceTo(source);
+        float falloff = 1f - Mathf.Clamp(d / radius, 0f, 1f);
+        if (falloff > 0) Current.AddTrauma(amount * falloff * falloff);
+    }
 
     public void ToggleView() => FirstPerson.Value = !FirstPerson.Value;
 
@@ -123,6 +165,44 @@ public partial class CameraRig : Node3D
         _pitch.Rotation = new Vector3(_pitchRad, 0, 0);
         _arm.SpringLength = Mathf.Lerp(Distance.Value, 0f, t);
         _arm.Position = new Vector3(Mathf.Lerp(Shoulder.Value, 0f, t), 0, 0);
-        Camera.Fov = Fov.Value;
+        // Shake (real time, so slow-mo doesn't freeze it).
+        _trauma = Mathf.MoveToward(_trauma, 0f, ShakeDecay.Value * realDelta);
+        _shakeTime += realDelta;
+        float shake = _trauma * _trauma * ShakeStrength.Value * Mathf.DegToRad(ShakeMaxAngle.Value);
+        Camera.Rotation = shake <= 0 ? Vector3.Zero : new Vector3(
+            shake * Noise(_shakeTime, 0.0f),
+            shake * Noise(_shakeTime, 1.7f),
+            shake * Noise(_shakeTime, 3.1f) * 0.6f);
+
+        _fovKick = Mathf.Lerp(_fovKick, 0f, 1f - Mathf.Exp(-14f * realDelta));
+        Camera.Fov = Fov.Value + _fovKick;
     }
+
+    /// <summary>Points the camera's center at a world position (accounts for the shoulder offset).</summary>
+    public void LookAtPoint(Vector3 target)
+    {
+        float t = IsFirstPerson ? 1f : 0f;
+        float height = Mathf.Lerp(PivotHeight.Value, EyeHeight.Value, t);
+        float dist = Mathf.Lerp(Distance.Value, 0f, t), shoulder = Mathf.Lerp(Shoulder.Value, 0f, t);
+        Vector3 pivot = _target.GlobalPosition + Vector3.Up * height;
+        for (int i = 0; i < 6; i++)
+        {
+            var yawBasis = new Basis(Vector3.Up, _yaw);
+            var camPos = pivot + yawBasis * (new Vector3(shoulder, 0, 0) + new Basis(Vector3.Right, _pitchRad) * new Vector3(0, 0, dist));
+            var d = (target - camPos).Normalized();
+            _yaw = Mathf.Atan2(-d.X, -d.Z);
+            _pitchRad = Mathf.Asin(Mathf.Clamp(d.Y, -1f, 1f));
+        }
+    }
+
+    [ConCommand("lookat", "Aim the camera at a world point: lookat <x> <y> <z>")]
+    private static string LookAtCmd(float x, float y, float z)
+    {
+        if (Current == null) return "No camera.";
+        Current.LookAtPoint(new Vector3(x, y, z));
+        return null!;
+    }
+
+    private static float Noise(float t, float seed) =>
+        0.6f * Mathf.Sin(t * 37f + seed * 11f) + 0.4f * Mathf.Sin(t * 61f + seed * 23f);
 }

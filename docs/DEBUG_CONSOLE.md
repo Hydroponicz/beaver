@@ -42,7 +42,7 @@ Add after `--` in the editor's run arguments or on the command line:
 - `--console`: enable the console in exported builds
 - `--exec="give money 1M; noclip"`: run commands right after startup
 
-## Current commands (M0)
+## Current commands (M0–M1)
 | Area | Commands |
 |---|---|
 | Console | `help`, `cvars`, `find`, `echo`, `clear`, `set`, `reset`, `toggle`, `alias`, `unalias`, `exec`, `bind`, `unbind`, `binds`, `delay`, `con.open`, `con.close`, `quick.reload` |
@@ -53,6 +53,11 @@ Add after `--` in the editor's run arguments or on the command line:
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
 | Input | `input.simkey`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |
+| Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.logs`; vars `tree.*` (sway, hinge_break, fall_push, impact_speed, spacing) |
+| Chopping rules | vars `chop.*` (bite, notch_height, notch_widen, clean_bonus, clean_angle, backcut_bonus, backcut_fell_depth, fell_threshold, buck_threshold, face_depth, min_log_bands) |
+| Axe | `axe.swing`, `axe.debug`; vars `axe.*` (windup, strike, recover, hitstop, hitstop_global, reach, power, move_mult, assist_mouse, assist_pad, shake, fov_kick, rumble) |
+| FX / audio | `fx.test`; vars `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `audio.volume`, `audio.chop_pitch_var` |
+| Camera extras | `lookat x y z`; vars `cam.shake`, `cam.shake_angle`, `cam.shake_decay` |
 | Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` |
 
 ## Adding commands to a new feature (rule: every feature does this)

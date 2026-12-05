@@ -32,6 +32,16 @@ public partial class PlayerController : CharacterBody3D
     private CollisionShape3D _collider = null!;
 
     public CameraRig Rig { get; private set; } = null!;
+    public Beaver.Tools.AxeTool Axe { get; private set; } = null!;
+
+    /// <summary>Set by tools while in use: the body turns to face where the camera looks.</summary>
+    public bool FaceCamera { get; set; }
+
+    /// <summary>Movement speed multiplier (tools slow you while swinging).</summary>
+    public float SpeedMultiplier { get; set; } = 1f;
+
+    /// <summary>Roughly chest height: origin for tool reach checks.</summary>
+    public Vector3 Chest => GlobalPosition + Vector3.Up * 1.2f;
     public bool Noclip { get; private set; }
     public Vector3 SpawnPoint { get; set; }
 
@@ -52,6 +62,12 @@ public partial class PlayerController : CharacterBody3D
         var nose = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.2f, 0.12f, 0.25f) }, Position = new Vector3(0, 0.65f, -0.35f) };
         nose.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("2E2E33") };
         _body.AddChild(nose);
+
+        CollisionLayer = Beaver.Core.Layers.Player;
+        CollisionMask = Beaver.Core.Layers.World | Beaver.Core.Layers.Trees;
+
+        Axe = new Beaver.Tools.AxeTool { Name = "Axe" };
+        AddChild(Axe);
 
         Rig = new CameraRig { Name = "CameraRig" };
         Rig.Init(this, GetRid());
@@ -110,7 +126,7 @@ public partial class PlayerController : CharacterBody3D
         }
 
         bool sprinting = !blocked && Godot.Input.IsActionPressed(Actions.Sprint);
-        float speed = sprinting ? SprintSpeed.Value : WalkSpeed.Value;
+        float speed = (sprinting ? SprintSpeed.Value : WalkSpeed.Value) * SpeedMultiplier;
 
         // Timers for forgiving jumps.
         _coyoteTimer = IsOnFloor() ? CoyoteTime.Value : _coyoteTimer - dt;
@@ -136,7 +152,7 @@ public partial class PlayerController : CharacterBody3D
 
         // Body faces movement in third person; faces the camera in first person.
         float targetYaw = Rotation.Y;
-        if (Rig.IsFirstPerson) targetYaw = Rig.Yaw;
+        if (Rig.IsFirstPerson || FaceCamera) targetYaw = Rig.Yaw;
         else if (wish.LengthSquared() > 0.01f) targetYaw = Mathf.Atan2(-wish.X, -wish.Z);
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, targetYaw, 1f - Mathf.Exp(-TurnSpeed.Value * dt)), 0);
 

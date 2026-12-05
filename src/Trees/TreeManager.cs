@@ -1,0 +1,381 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Beaver.Core;
+using Beaver.Debugging;
+using Beaver.Fx;
+using Beaver.Player;
+using Beaver.Sim;
+using Beaver.Sim.Trees;
+using Godot;
+
+namespace Beaver.Trees;
+
+/// <summary>Something an axe can hit: a standing tree/stump or a lying log.</summary>
+public readonly record struct TrunkTargetInfo(Node3D Frame, int TreeId, int PieceStart, float StartHeight, float EndHeight, float Radius);
+
+/// <summary>
+/// Presentation for all trees: creates views from sim state and reacts to tree events
+/// (hits → notch rebuild + juice, felled → physics fall, split → two logs).
+/// Everything here is driven by sim events, so co-op clients will see the same thing.
+/// </summary>
+public partial class TreeManager : Node3D
+{
+    public static TreeManager? Instance { get; private set; }
+
+    private static readonly CVar<float> FallPush = new CVar<float>("tree.fall_push", 0.18f, "Initial tip-over speed when a tree gives way (rad/s)").WithRange(0f, 5f);
+    private static readonly CVar<float> LandShake = new CVar<float>("tree.land_shake", 0.55f, "Camera shake when a tree hits the ground").WithRange(0f, 2f);
+    private static readonly CVar<float> LandShakeRadius = new CVar<float>("tree.land_shake_radius", 30f, "Distance (m) at which landing shake fades out").WithRange(1f, 200f);
+
+    private readonly Dictionary<int, TreeView> _views = new();
+    private readonly Dictionary<(int, int), TreePiece> _pieces = new();
+    private EventBus Events => Game.Instance.Events;
+    private Simulation Sim => Game.Instance.Sim;
+
+    public override void _EnterTree() => Instance = this;
+
+    public override void _Ready()
+    {
+        Events.Subscribe<TreeSpawned>(OnSpawned);
+        Events.Subscribe<TreeRemoved>(OnRemoved);
+        Events.Subscribe<TreesCleared>(OnCleared);
+        Events.Subscribe<StateLoaded>(OnStateLoaded);
+        Events.Subscribe<TreeHit>(OnHit);
+        Events.Subscribe<TreeFelled>(OnFelled);
+        Events.Subscribe<LogSplit>(OnSplit);
+        RebuildAll();
+    }
+
+    public override void _ExitTree()
+    {
+        Events.Unsubscribe<TreeSpawned>(OnSpawned);
+        Events.Unsubscribe<TreeRemoved>(OnRemoved);
+        Events.Unsubscribe<TreesCleared>(OnCleared);
+        Events.Unsubscribe<StateLoaded>(OnStateLoaded);
+        Events.Unsubscribe<TreeHit>(OnHit);
+        Events.Unsubscribe<TreeFelled>(OnFelled);
+        Events.Unsubscribe<LogSplit>(OnSplit);
+        if (Instance == this) Instance = null;
+    }
+
+    private TreeData? Data(int id) => Sim.State.Trees.FirstOrDefault(t => t.Id == id);
+
+    /// <summary>Everything the axe can currently target (for aim assist).</summary>
+    public IEnumerable<TrunkTargetInfo> Targets()
+    {
+        foreach (var v in _views.Values)
+            if (v.Span.Length > 0)
+                yield return new TrunkTargetInfo(v.Body, v.TreeId, v.Span.Start, v.Span.Start * TrunkGrid.DefaultBandHeight, v.Span.End * TrunkGrid.DefaultBandHeight, v.Body.GetChild<CollisionShape3D>(0).Shape is CylinderShape3D c ? c.Radius : 0.25f);
+        foreach (var p in _pieces.Values)
+            yield return new TrunkTargetInfo(p, p.TreeId, p.Span.Start, p.Span.Start * p.BandHeight, p.Span.End * p.BandHeight, p.Radius);
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    private void RebuildAll()
+    {
+        foreach (var v in _views.Values) v.QueueFree();
+        foreach (var p in _pieces.Values) p.QueueFree();
+        _views.Clear();
+        _pieces.Clear();
+        // Logs from before a load are not persisted yet (M2: logs become items). Stumps and standing trees are.
+        foreach (var tree in Sim.State.Trees) CreateView(tree);
+    }
+
+    private void CreateView(TreeData tree)
+    {
+        var view = new TreeView();
+        AddChild(view);
+        view.Init(tree);
+        _views[tree.Id] = view;
+    }
+
+    private void OnSpawned(TreeSpawned e) { if (Data(e.TreeId) is { } t) CreateView(t); }
+    private void OnCleared(TreesCleared e) => RebuildAll();
+    private void OnStateLoaded(StateLoaded e) => RebuildAll();
+
+    private void OnRemoved(TreeRemoved e)
+    {
+        if (_views.Remove(e.TreeId, out var v)) v.QueueFree();
+        foreach (var key in _pieces.Keys.Where(k => k.Item1 == e.TreeId).ToList())
+        {
+            _pieces[key].QueueFree();
+            _pieces.Remove(key);
+        }
+    }
+
+    // ------------------------------------------------------------------ hits
+
+    private void OnHit(TreeHit e)
+    {
+        var tree = Data(e.TreeId);
+        if (tree == null) return;
+        var grid = tree.EnsureGrid();
+        var colors = TreeColors.For(tree.SpeciesDef);
+
+        Node3D frame;
+        if (_pieces.TryGetValue((e.TreeId, e.PieceStart), out var piece))
+        {
+            piece.Rebuild(tree);
+            frame = piece;
+        }
+        else if (_views.TryGetValue(e.TreeId, out var view))
+        {
+            view.Rebuild(tree);
+            frame = view;
+        }
+        else return;
+
+        // Where the blade landed, in world space.
+        int band = grid.BandAt(e.Height);
+        float r = grid.Get(band, grid.SectorAt(e.Angle));
+        var localDir = new Vector3(Mathf.Cos(e.Angle), 0, Mathf.Sin(e.Angle));
+        Vector3 point = frame.GlobalTransform * (localDir * Mathf.Max(r, 0.02f) + Vector3.Up * e.Height);
+        Vector3 normal = (frame.GlobalBasis * localDir).Normalized();
+
+        float strength = e.Quality == HitQuality.Normal ? 1f : 1.35f;
+        FxManager.Instance?.Chips(point, normal, colors.Wood, colors.Bark, strength);
+        FxManager.Instance?.ChopSound(point, e.Quality);
+        if (e.Quality != HitQuality.Normal) FxManager.Instance?.Chunk(point, normal, colors.Wood);
+
+        if (frame is TreeView standing && tree.State == TreeState.Standing)
+        {
+            // Weaker trunk = bigger wobble, so you can feel it's about to go.
+            float weakness = 1f + (1f - e.RemainingFraction) * 3f;
+            standing.Wobble(-normal, strength * weakness);
+        }
+        else if (frame is TreePiece log)
+        {
+            log.ApplyImpulse(-normal * log.Mass * 0.02f, point - log.GlobalPosition);
+        }
+    }
+
+    // ------------------------------------------------------------------ felling
+
+    private void OnFelled(TreeFelled e)
+    {
+        var tree = Data(e.TreeId);
+        if (tree == null || !_views.TryGetValue(e.TreeId, out var view)) return;
+        var logSpan = tree.Pieces.FirstOrDefault(p => !p.IsStump);
+        var crown = view.TakeCrown();
+        view.Rebuild(tree); // now a stump
+
+        if (logSpan != null)
+        {
+            var piece = new TreePiece();
+            AddChild(piece);
+            piece.Init(tree, logSpan, view.GlobalTransform);
+            piece.AttachCrown(crown);
+            piece.Impact += OnPieceImpact;
+            _pieces[(tree.Id, logSpan.Start)] = piece;
+
+            // Hinge on the stump: the tree tips toward the face notch, then tears free.
+            var localDir = new Vector3(Mathf.Cos(e.FallAngle), 0, Mathf.Sin(e.FallAngle));
+            Vector3 dirWorld = (view.GlobalBasis * localDir).Normalized();
+            Vector3 axis = Vector3.Up.Cross(dirWorld).Normalized();
+            float hingeHeight = (e.FellBand + 0.5f) * TrunkGrid.DefaultBandHeight;
+            var joint = new HingeJoint3D { Name = $"Hinge{tree.Id}" };
+            AddChild(joint);
+            var x = Vector3.Up.Cross(axis).Normalized();
+            joint.GlobalTransform = new Transform3D(new Basis(x, axis.Cross(x), axis), view.GlobalTransform * new Vector3(0, hingeHeight, 0));
+            joint.NodeA = piece.GetPath();
+            joint.NodeB = view.Body.GetPath();
+            piece.Joint = joint;
+            piece.AngularVelocity = axis * FallPush.Value;
+        }
+        else crown?.QueueFree();
+
+        var basePos = view.GlobalTransform * new Vector3(0, (e.FellBand + 0.5f) * TrunkGrid.DefaultBandHeight, 0);
+        FxManager.Instance?.FellSounds(basePos);
+        FxManager.Instance?.Chips(basePos, Vector3.Up, TreeColors.For(tree.SpeciesDef).Wood, TreeColors.For(tree.SpeciesDef).Bark, 1.5f);
+        if (e.PlayerId == Simulation.LocalPlayerId)
+        {
+            CameraRig.Current?.AddTrauma(0.2f);
+            Beaver.Input.Rumble.Play(0.3f, 0.6f, 0.5f);
+            UI.Hud.Instance?.Flash("TIMBER!", new Color("F2B544"), 1.4f);
+        }
+    }
+
+    private void OnPieceImpact(TreePiece piece, Vector3 point, float speed)
+    {
+        var tree = Data(piece.TreeId);
+        if (tree == null) return;
+        var colors = TreeColors.For(tree.SpeciesDef);
+        float strength = Mathf.Clamp(speed / 8f, 0.15f, 1.5f);
+        bool first = !piece.Landed && piece.Crown != null && speed > 3f;
+
+        var (a, b) = piece.AxisWorld();
+        FxManager.Instance?.Dust(first ? (a + b) * 0.5f : point, first ? (a - b).Length() * 0.5f : 0.5f, strength);
+        FxManager.Instance?.Thud(point, strength);
+
+        if (first)
+        {
+            piece.Landed = true;
+            if (piece.TakeCrown() is { } crown)
+            {
+                var center = crown.GlobalTransform * crown.GetAabb().GetCenter();
+                FxManager.Instance?.Leaves(center, crown.GetAabb().Size.Length() * 0.3f, colors.Crown);
+                // Branches shatter on impact: the crown bursts into leaves and shrinks away.
+                var tween = crown.CreateTween();
+                tween.TweenProperty(crown, "scale", Vector3.One * 0.01f, 0.6f).SetEase(Tween.EaseType.In).SetTrans(Tween.TransitionType.Back);
+                tween.TweenCallback(Callable.From(crown.QueueFree));
+            }
+        }
+
+        float shake = LandShake.Value * strength;
+        CameraRig.ShakeAt(point, shake, LandShakeRadius.Value);
+        var player = PlayerController.Local;
+        if (player != null)
+        {
+            float falloff = 1f - Mathf.Clamp(player.GlobalPosition.DistanceTo(point) / LandShakeRadius.Value, 0f, 1f);
+            if (falloff > 0.05f) Beaver.Input.Rumble.Play(0.2f * falloff, 0.9f * falloff * strength, 0.35f);
+        }
+    }
+
+    // ------------------------------------------------------------------ bucking
+
+    private void OnSplit(LogSplit e)
+    {
+        var tree = Data(e.TreeId);
+        if (tree == null || !_pieces.Remove((e.TreeId, e.OldStart), out var old)) return;
+        var spans = tree.Pieces.Where(p => !p.IsStump && p.Start >= e.OldStart && p.End <= e.OldEnd).ToList();
+        var crown = old.TakeCrown();
+        foreach (var span in spans)
+        {
+            var piece = new TreePiece();
+            AddChild(piece);
+            piece.Init(tree, span, old.GlobalTransform);
+            piece.LinearVelocity = old.LinearVelocity;
+            piece.AngularVelocity = old.AngularVelocity;
+            piece.Landed = old.Landed;
+            piece.Impact += OnPieceImpact;
+            if (span.End == e.OldEnd) piece.AttachCrown(crown);
+            _pieces[(tree.Id, span.Start)] = piece;
+            // Small pop apart so the split reads clearly.
+            var (a, b) = piece.AxisWorld();
+            var axis = (b - a).Normalized();
+            piece.ApplyCentralImpulse(axis * (span.Start == e.OldStart ? -1f : 1f) * piece.Mass * 0.4f + Vector3.Up * piece.Mass * 0.6f);
+        }
+        if (old.Joint != null) old.Joint.QueueFree();
+        old.QueueFree();
+        var cutPoint = old.GlobalTransform * new Vector3(0, (e.CutBand + 0.5f) * TrunkGrid.DefaultBandHeight, 0);
+        FxManager.Instance?.Chips(cutPoint, Vector3.Up, TreeColors.For(tree.SpeciesDef).Wood, TreeColors.For(tree.SpeciesDef).Bark, 1.4f);
+        FxManager.Instance?.Crack(cutPoint);
+        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Flash("Bucked!", new Color("EBC98F"), 0.9f);
+    }
+
+    // ------------------------------------------------------------------ console
+
+    private static TreeData? Nearest(int id = -1)
+    {
+        var sim = Game.Instance.Sim;
+        if (id >= 0) return sim.State.Trees.FirstOrDefault(t => t.Id == id);
+        var p = PlayerController.Local?.GlobalPosition ?? Vector3.Zero;
+        return sim.State.Trees.OrderBy(t => new Vector3(t.X, t.Y, t.Z).DistanceSquaredTo(p)).FirstOrDefault();
+    }
+
+    [ConCommand("tree.spawn", "Spawn a tree in front of the player: tree.spawn [species] [distance]")]
+    private static string Spawn(string species = "pine", float distance = 3f)
+    {
+        if (!TreeSpeciesDb.Has(species)) return $"Unknown species '{species}'. Known: {string.Join(", ", TreeSpeciesDb.All.Select(s => s.Id))}";
+        var player = PlayerController.Local ?? throw new InvalidOperationException("No player.");
+        var forward = -player.Rig.YawBasis.Z;
+        var pos = player.GlobalPosition + forward * distance;
+        Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species, pos.X, 0, pos.Z, new Random()));
+        Game.Instance.PumpSimEvents();
+        return $"Spawned {species}.";
+    }
+
+    [ConCommand("tree.forest", "Spawn trees in a ring around the player: tree.forest [count] [radius]")]
+    private static string Forest(int count = 14, float radius = 18f)
+    {
+        var center = PlayerController.Local?.GlobalPosition ?? Vector3.Zero;
+        SpawnForest(center, count, radius, new Random());
+        return $"Spawned {count} trees.";
+    }
+
+    private static readonly CVar<float> TreeSpacing = new CVar<float>("tree.spacing", 3.5f, "Minimum distance between spawned trees (m)").WithRange(0.5f, 50f);
+
+    /// <summary>Scatters trees around <paramref name="center"/>, keeping spacing and a clear area at the center.</summary>
+    public static void SpawnForest(Vector3 center, int count, float radius, Random rng, float clearRadius = 5f)
+    {
+        var species = TreeSpeciesDb.All.Select(s => s.Id).ToArray();
+        if (species.Length == 0) return;
+        var existing = Game.Instance.Sim.State.Trees.Select(t => new Vector2(t.X, t.Z)).ToList();
+        float spacing = TreeSpacing.Value;
+        int placed = 0;
+        for (int attempt = 0; attempt < count * 30 && placed < count; attempt++)
+        {
+            float angle = (float)(rng.NextDouble() * Math.Tau);
+            float dist = clearRadius + (float)Math.Sqrt(rng.NextDouble()) * Math.Max(0.1f, radius - clearRadius);
+            var pos = center + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * dist;
+            var p2 = new Vector2(pos.X, pos.Z);
+            if (existing.Any(e => e.DistanceTo(p2) < spacing)) continue;
+            existing.Add(p2);
+            Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species[placed % species.Length], pos.X, 0, pos.Z, rng));
+            placed++;
+        }
+        Game.Instance.PumpSimEvents();
+    }
+
+    [ConCommand("tree.clear", "Remove all trees")]
+    private static void Clear()
+    {
+        Game.Instance.Sim.Execute(new ClearTreesCommand());
+        Game.Instance.PumpSimEvents();
+    }
+
+    [ConCommand("tree.reset", "Clear trees and spawn a fresh forest around the player")]
+    private static string ResetForest()
+    {
+        Clear();
+        return Forest();
+    }
+
+    [ConCommand("tree.list", "List trees")]
+    private static string List()
+    {
+        var trees = Game.Instance.Sim.State.Trees;
+        if (trees.Count == 0) return "No trees.";
+        return string.Join("\n", trees.Select(t => $"  #{t.Id,-4} {t.Species,-6} {t.State,-8} h={t.Height:0.0}m r={t.BaseRadius:0.00}m hits={t.Hits} pieces={t.Pieces.Count} at ({t.X:0.0}, {t.Z:0.0})"));
+    }
+
+    [ConCommand("tree.info", "Details of a tree (nearest if no id): tree.info [id]")]
+    private static string Info(int id = -1)
+    {
+        var t = Nearest(id);
+        if (t == null) return "No trees.";
+        var sb = new StringBuilder($"#{t.Id} {t.Species} {t.State}  height {t.Height:0.00}m  radius {t.BaseRadius:0.00}m  hits {t.Hits}\n");
+        if (t.Grid is { } g)
+        {
+            var (band, frac) = g.Weakest(0, g.Bands);
+            sb.Append($"weakest band {band} ({band * g.BandHeight:0.00}m): {frac:P0} wood left (falls below {ChopRules.FellThreshold.Value:P0})\n");
+        }
+        else sb.Append("untouched\n");
+        sb.Append($"face notch {(t.FaceAngle is float f ? $"{Mathf.RadToDeg(f):0}°" : "none")}\n");
+        sb.Append("pieces: " + string.Join(", ", t.Pieces.Select(p => $"[{p.Start}-{p.End}{(p.IsStump ? " stump" : "")}]")));
+        return sb.ToString();
+    }
+
+    [ConCommand("tree.fell", "Fell a tree instantly, away from the player (nearest if no id)")]
+    private static string FellCmd(int id = -1)
+    {
+        var t = Nearest(id);
+        if (t == null || t.State != TreeState.Standing) return "No standing tree.";
+        var player = PlayerController.Local;
+        float angle = 0;
+        if (player != null)
+        {
+            var away = (new Vector3(t.X, 0, t.Z) - player.GlobalPosition with { Y = 0 }).Normalized();
+            var local = new Basis(Vector3.Up, t.Yaw).Inverse() * away;
+            angle = Mathf.Atan2(local.Z, local.X);
+        }
+        Game.Instance.Sim.Execute(new ForceFellCommand(t.Id, 0.6f, angle));
+        Game.Instance.PumpSimEvents();
+        return $"Felled #{t.Id}.";
+    }
+
+    [ConCommand("tree.logs", "Count physical log pieces")]
+    private static string Logs() => $"{Instance?._pieces.Count ?? 0} log pieces, {Instance?._views.Count ?? 0} trees/stumps.";
+}
