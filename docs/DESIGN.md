@@ -92,7 +92,13 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - 2026-12-05 — Chopping inspired by the feel of survival games like The Forest, with deeper chipping and notching. Our own implementation and art.
 - 2026-12-05 — M1 built: cut-grid notching, Clean/Back-cut hit bonuses, face notch steers the fall, hinge-release felling, physics falls with a tearing hinge, bucking logs, chips/chunks/dust/leaves, hit-stop, shake, FOV kick, rumble. Placeholder synthesized sounds. Logs not saved until M2.
 
+- 2026-12-05 — M1 merged to main after the producer's playtest ("fun and cool so far"). Logs can be pushed/rolled.
+- 2026-12-05 — Felling guide (ground arrow + back-cut paint line) is a per-player setting: Off / Until learned (default) / Always, not an "easy mode" (a difficulty mode would split balancing for one feature). Settings menu exposes it later; cvar `guide.felling` now.
+- 2026-12-05 — First-time contextual hints, data-driven (`data/hints.json`), shown once each.
+- 2026-12-05 — Branches + limbing: one hit per branch. Unlimbed logs can still be sold at a lower price (implemented with the M2 economy).
+
 ## Open questions
+- Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
 - Sci-fi tone and the story bridge to it.
 - Minimum hardware target (proposal: Steam Deck must run at 60 fps at low settings, 30 minimum).

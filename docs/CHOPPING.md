@@ -32,7 +32,10 @@ but the game is generous. Players should never feel punished or slowed down by r
 - Trunk sways more as it weakens; groan before the fall; heavy ground impact with dust and camera shake
 
 ## After the fall
-- **Limbing:** branches are separate pieces chopped off the fallen trunk.
+- **Limbing (built):** a tree's crown *is* its branches (`Branches.cs`, generated from the seed; only cut indices are stored). Pines: whorls of 3 branches, each a wedge of a tier, so 3 make one cone layer. Birches: a spiral of branches with round tufts. Plus a top tuft.
+  - One hit per branch (`LimbCommand`, felled trees only). The branch pops off as debris with a leaf burst; `PieceLimbed` fires when a log has none left.
+  - Branch hitboxes are aim-only `Area3D`s. As physics shapes they acted like stilts and logs balanced on them butt-up, so felled trees lie on the ground and lower branches clip into it.
+  - Unlimbed logs will still sell, at a lower price (M2 economy).
 - **Bucking:** cut the trunk into logs. Uses the same cut-grid system along the trunk's length.
 - Logs become simple physics objects / sim items for carrying, skidding and trucking.
 
@@ -57,8 +60,14 @@ and its fall parameters; everyone else plays the fall.
 - **Hit quality:** *Clean* = into your existing notch within `chop.clean_angle`° (×`chop.clean_bonus`); *Back cut* = opposite the notch (×`chop.backcut_bonus`).
 - **Face notch:** the first side cut deeper than `chop.face_depth` × radius. It sets the fall direction.
 - **Fell rule:** the tree falls when the weakest band's remaining cross-section drops below `chop.fell_threshold` (0.58), **or** on hinge release: face notch plus a back cut ≥ `chop.backcut_fell_depth` × radius. Chopping only one side therefore drops the tree **toward you** (you made the notch on your side). That is the light skill lesson.
+- **Directed fell:** a fell caused by a hit from the opposite side of the notch (≥120° away) counts as proper technique (`TreeFelled.Directed`), whichever rule triggered. Unit-tested for back cuts above, level with and below the notch.
 - **Felling** splits the trunk into a stump and a log at the cut band. The log is a `RigidBody3D` held by a hinge joint that tears at `tree.hinge_break`°.
 - **Bucking:** chopping a log until an interior band is below `chop.buck_threshold` splits it, as long as both halves are ≥ `chop.min_log_bands` bands (30 cm).
 - **Determinism:** all of the above is in the sim, so co-op peers get identical results. The physics of the fall is presentation only.
-- **Not yet:** limbing, logs persisting across save/load (M2), chainsaw (M3), real sounds (current sounds are synthesized placeholders).
+- **Not yet:** logs persisting across save/load (M2), chainsaw (M3), real sounds (current sounds are synthesized placeholders).
 
+
+## Felling guide and hints (built)
+- `FellingGuide`: spray-paint style. Aiming at an un-notched tree shows a faint arrow toward you ("notch here, it falls this way"). After the face notch: a solid arrow as long as the tree (where it lands) and a blue paint line on the back of the trunk, just above the notch ("back cut here").
+- Setting `guide.felling`: 0 off / 1 until learned (default: hides after `guide.learn_target` = 3 directed fells) / 2 always. Per player, not a difficulty mode.
+- First-time hints (`data/hints.json`, shown once each): chop, notch, fell_toward / fell_directed, limb, limbed.

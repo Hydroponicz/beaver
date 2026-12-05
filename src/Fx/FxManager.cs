@@ -18,6 +18,9 @@ public partial class FxManager : Node3D
     private static readonly CVar<float> ChipSpeed = new CVar<float>("fx.chip_speed", 1f, "Wood chip launch speed multiplier").WithRange(0f, 5f);
     private static readonly CVar<int> MaxChunks = new CVar<int>("fx.max_chunks", 16, "Max physical wood chunks alive at once", CVarFlags.Archive).WithRange(0, 200);
     private static readonly CVar<float> ChunkLife = new CVar<float>("fx.chunk_life", 6f, "Seconds a wood chunk stays").WithRange(0.5f, 120f);
+    private static readonly CVar<int> MaxBranches = new CVar<int>("fx.max_branches", 12, "Max cut-off branches lying around at once", CVarFlags.Archive).WithRange(0, 200);
+    private static readonly CVar<float> BranchLife = new CVar<float>("fx.branch_life", 3f, "Seconds a cut-off branch stays").WithRange(0.5f, 120f);
+    private static readonly CVar<float> BranchPop = new CVar<float>("fx.branch_pop", 3.5f, "How hard a cut branch pops off (m/s)").WithRange(0f, 30f);
     private static readonly CVar<float> Volume = new CVar<float>("audio.volume", 0.8f, "Master volume (0-1)", CVarFlags.Archive).WithRange(0f, 1f);
     private static readonly CVar<bool> Mute = new CVar<bool>("audio.mute", false, "Mute all sound (volume is kept)", CVarFlags.Archive);
     private static readonly CVar<float> ChopPitchVariance = new CVar<float>("audio.chop_pitch_var", 0.08f, "Random pitch variation on chop sounds").WithRange(0f, 0.5f);
@@ -33,6 +36,7 @@ public partial class FxManager : Node3D
     private readonly List<GpuParticles3D> _leaves = new();
     private readonly List<AudioStreamPlayer3D> _audio = new();
     private readonly Queue<RigidBody3D> _chunks = new();
+    private readonly Queue<RigidBody3D> _branches = new();
     private int _chipIndex, _dustIndex, _leafIndex, _audioIndex;
 
     public override void _EnterTree() => Instance = this;
@@ -226,6 +230,46 @@ public partial class FxManager : Node3D
         tween.TweenCallback(Callable.From(body.QueueFree));
     }
 
+    /// <summary>
+    /// A cut branch pops off and tumbles away, then shrinks out. <paramref name="frame"/> = world
+    /// transform of the branch base (mesh is built around it), <paramref name="dirWorld"/> = growth direction.
+    /// </summary>
+    public void BranchDebris(Mesh mesh, Transform3D frame, Vector3 dirWorld, float length, Vector3 inheritVelocity)
+    {
+        if (MaxBranches.Value <= 0) return;
+        while (_branches.Count >= MaxBranches.Value)
+        {
+            var old = _branches.Dequeue();
+            if (IsInstanceValid(old)) old.QueueFree();
+        }
+        var body = new RigidBody3D
+        {
+            Name = "BranchDebris",
+            Mass = 6f,
+            CollisionLayer = Layers.Debris,
+            CollisionMask = Layers.World | Layers.Trees,
+            PhysicsMaterialOverride = new PhysicsMaterial { Friction = 1f, Bounce = 0.1f },
+            AngularDamp = 1.5f,
+        };
+        var localDir = (frame.Basis.Inverse() * dirWorld).Normalized();
+        body.AddChild(new CollisionShape3D
+        {
+            Shape = new CapsuleShape3D { Radius = 0.12f, Height = Mathf.Max(0.3f, length) },
+            Transform = new Transform3D(Beaver.Trees.BranchMeshBuilder.AlongY(localDir), localDir * length * 0.5f),
+        });
+        body.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = Beaver.Trees.TrunkMeshBuilder.Material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        AddChild(body);
+        body.GlobalTransform = frame;
+        body.LinearVelocity = inheritVelocity + (dirWorld + Vector3.Up * 0.8f).Normalized() * BranchPop.Value;
+        body.AngularVelocity = new Vector3((float)GD.RandRange(-4, 4), (float)GD.RandRange(-4, 4), (float)GD.RandRange(-4, 4));
+        _branches.Enqueue(body);
+
+        var tween = body.CreateTween();
+        tween.TweenInterval(BranchLife.Value);
+        tween.TweenProperty(body, "scale", Vector3.One * 0.01f, 0.5f).SetEase(Tween.EaseType.In).SetTrans(Tween.TransitionType.Back);
+        tween.TweenCallback(Callable.From(body.QueueFree));
+    }
+
     /// <summary>Dust cloud. <paramref name="halfLength"/> spreads it along a felled log.</summary>
     public void Dust(Vector3 point, float halfLength, float strength)
     {
@@ -270,6 +314,12 @@ public partial class FxManager : Node3D
     }
 
     public void Whoosh(Vector3 position) => Play(SynthSounds.Whoosh, position, -8f, RandomPitch(1f));
+    public void BranchSnap(Vector3 position)
+    {
+        Play(SynthSounds.Crack, position, -5f, RandomPitch(1.7f));
+        Play(SynthSounds.Chop, position, -6f, RandomPitch(1.3f));
+    }
+
     public void Crack(Vector3 position) => Play(SynthSounds.Crack, position, -1f, RandomPitch(1f));
 
     public void FellSounds(Vector3 position)

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Beaver.Core;
 using Beaver.Debugging;
 using Beaver.Sim.Trees;
@@ -14,6 +16,7 @@ namespace Beaver.Trees;
 public partial class TreePiece : RigidBody3D
 {
     private static readonly CVar<float> HingeBreakAngle = new CVar<float>("tree.hinge_break", 55f, "Degrees of tilt before the falling tree tears off the stump").WithRange(5f, 89f);
+    private static readonly CVar<float> BranchHitbox = new CVar<float>("tree.branch_hitbox", 0.45f, "Branch hitbox radius as a fraction of its foliage size").WithRange(0.05f, 2f);
     private static readonly CVar<float> ImpactThreshold = new CVar<float>("tree.impact_speed", 1.5f, "Minimum velocity change that counts as an impact (m/s)").WithRange(0.1f, 20f);
 
     public int TreeId { get; private set; }
@@ -21,13 +24,17 @@ public partial class TreePiece : RigidBody3D
     public float Radius { get; private set; }
     public float BandHeight { get; private set; }
     public HingeJoint3D? Joint { get; set; }
-    public MeshInstance3D? Crown { get; private set; }
     public bool Landed { get; set; }
 
     private TreeColors _colors;
     private int _seed;
     private MeshInstance3D _mesh = null!;
     private CollisionShape3D _shape = null!;
+    private (int, int) _shapeKey = (-1, -1);
+    private Vector3 _balance;
+    private MeshInstance3D _branchMesh = null!;
+    private readonly Dictionary<int, CollisionShape3D> _branchShapes = new();
+    private Area3D _branchArea = null!;
     private Vector3 _previousVelocity;
     private double _jointTime;
     private double _impactCooldown;
@@ -55,7 +62,70 @@ public partial class TreePiece : RigidBody3D
         AddChild(_mesh);
         _shape = new CollisionShape3D { Name = "Shape" };
         AddChild(_shape);
+        _branchMesh = new MeshInstance3D { Name = "Branches", MaterialOverride = TrunkMeshBuilder.Material };
+        AddChild(_branchMesh);
+        // Branch hitboxes are for aiming only. As physics shapes they acted like stilts and the
+        // log balanced on its lower branches with the butt in the air.
+        _branchArea = new Area3D { Name = "BranchHitboxes", CollisionLayer = Layers.Trees, CollisionMask = 0, Monitoring = false, Monitorable = false };
+        _branchArea.SetMeta(TreeMeta.TreeId, tree.Id);
+        AddChild(_branchArea);
         Rebuild(tree);
+        RebuildBranches(tree);
+    }
+
+    /// <summary>True if this piece still has branches (drawn and with hitboxes).</summary>
+    public bool HasBranches => _branchShapes.Count > 0;
+
+    /// <summary>
+    /// Rebuilds the branch mesh and syncs one hitbox per uncut branch. Only hitboxes of removed
+    /// branches are deleted (changing a body's shapes makes Jolt rebuild its compound shape).
+    /// </summary>
+    public void RebuildBranches(TreeData tree)
+    {
+        using var _ = Profiler.Measure("Trees.Branches");
+        var branches = tree.BranchesOn(Span).ToList();
+        _branchMesh.Mesh = BranchMeshBuilder.Build(tree, branches);
+
+        var keep = branches.Select(b => b.Index).ToHashSet();
+        foreach (var index in _branchShapes.Keys.Where(i => !keep.Contains(i)).ToList())
+        {
+            var shape = _branchShapes[index];
+            _branchShapes.Remove(index);
+            _branchArea.RemoveChild(shape);
+            shape.QueueFree();
+        }
+        foreach (var b in branches)
+        {
+            if (_branchShapes.ContainsKey(b.Index)) continue;
+            Vector3 a = BranchMeshBuilder.BasePoint(tree, b);
+            Vector3 dir = BranchMeshBuilder.Direction(b);
+            float radius = Mathf.Clamp(b.FoliageSize * BranchHitbox.Value, 0.1f, 0.8f);
+            float length = b.Length;
+            var shape = new CollisionShape3D
+            {
+                Name = $"Branch{b.Index}",
+                Shape = new CapsuleShape3D { Radius = radius, Height = Mathf.Max(length, radius * 2.01f) },
+                Transform = new Transform3D(BranchMeshBuilder.AlongY(dir), a + dir * length * 0.5f),
+            };
+            shape.SetMeta(TreeMeta.Branch, b.Index);
+            _branchArea.AddChild(shape);
+            _branchShapes[b.Index] = shape;
+        }
+    }
+
+    /// <summary>Branch index for a shape hit by a ray, or -1 if it was the trunk.</summary>
+    public static int BranchFromShape(CollisionObject3D body, int shapeIndex)
+    {
+        if (shapeIndex < 0) return -1;
+        uint owner = body.ShapeFindOwner(shapeIndex);
+        return body.ShapeOwnerGetOwner(owner) is Node n && n.HasMeta(TreeMeta.Branch) ? n.GetMeta(TreeMeta.Branch).AsInt32() : -1;
+    }
+
+    /// <summary>World-space center of this piece's foliage (for leaf bursts), or the trunk middle.</summary>
+    public Vector3 FoliageCenterWorld()
+    {
+        if (_branchMesh.Mesh is { } m) return GlobalTransform * m.GetAabb().GetCenter();
+        return GlobalTransform * _balance;
     }
 
     public void Rebuild(TreeData tree)
@@ -67,12 +137,34 @@ public partial class TreePiece : RigidBody3D
 
         float y0 = Span.Start * grid.BandHeight, y1 = Span.End * grid.BandHeight;
         float length = y1 - y0;
-        Radius = 0.5f * (grid.OriginalRadiusAtHeight(y0) + grid.OriginalRadiusAtHeight(y1));
-        _shape.Shape = new CylinderShape3D { Radius = Radius * 0.95f, Height = length };
-        _shape.Position = new Vector3(0, y0 + length * 0.5f, 0);
-        Mass = Mathf.Max(5f, Mathf.Pi * Radius * Radius * length * tree.SpeciesDef.Density);
+        float r0 = grid.OriginalRadiusAtHeight(y0), r1 = grid.OriginalRadiusAtHeight(y1);
+        Radius = 0.5f * (r0 + r1);
+        // Tapered collider (a 10-sided frustum): the butt sits on the ground properly and the log
+        // rolls like a real tapered trunk.
+        if (_shapeKey != (Span.Start, Span.End))
+        {
+            const int sides = 10;
+            var pts = new Vector3[sides * 2];
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * Mathf.Tau / sides;
+                var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                pts[i] = dir * r0 * 0.95f + Vector3.Up * y0;
+                pts[sides + i] = dir * r1 * 0.95f + Vector3.Up * y1;
+            }
+            _shape.Shape = new ConvexPolygonShape3D { Points = pts };
+            _shape.Position = Vector3.Zero;
+            _shapeKey = (Span.Start, Span.End);
+        }
+        // Frustum volume and balance point (about a third of the way up from the thick end).
+        float sum = r0 * r0 + r0 * r1 + r1 * r1;
+        Mass = Mathf.Max(5f, Mathf.Pi * length / 3f * sum * tree.SpeciesDef.Density);
+        _balance = new Vector3(0, y0 + length * (r0 * r0 + 2 * r0 * r1 + 3 * r1 * r1) / (4f * sum), 0);
+        CenterOfMassMode = CenterOfMassModeEnum.Custom;
+        CenterOfMass = _balance;
         SetMeta(TreeMeta.TreeId, TreeId);
         SetMeta(TreeMeta.PieceStart, Span.Start);
+        _branchArea?.SetMeta(TreeMeta.PieceStart, Span.Start);
     }
 
     public void SetSpan(TreeData tree, TrunkSpan span)
@@ -80,20 +172,7 @@ public partial class TreePiece : RigidBody3D
         Span = span;
         Name = $"Log{tree.Id}_{span.Start}";
         Rebuild(tree);
-    }
-
-    public void AttachCrown(MeshInstance3D? crown)
-    {
-        if (crown == null) return;
-        crown.Reparent(this, keepGlobalTransform: true);
-        Crown = crown;
-    }
-
-    public MeshInstance3D? TakeCrown()
-    {
-        var c = Crown;
-        Crown = null;
-        return c;
+        RebuildBranches(tree);
     }
 
     /// <summary>World-space trunk axis endpoints of this piece.</summary>

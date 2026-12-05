@@ -76,7 +76,10 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
 
         if (tree.State == TreeState.Standing && tree.FaceAngle == null
             && grid.DepthAt(band, Angle) >= grid.OriginalRadius(band) * ChopRules.FaceNotchDepth.Value)
+        {
             tree.FaceAngle = Angle;
+            ctx.Emit(new FaceNotched(TreeId, Angle, ctx.PlayerId));
+        }
 
         // Logs can only split away from their ends (leftover felling notches don't count).
         int min = ChopRules.MinLogBands.Value;
@@ -88,8 +91,11 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
 
         if (tree.State == TreeState.Standing)
         {
-            if (fraction < ChopRules.FellThreshold.Value && weakBand >= 0) Fell(ctx, tree, weakBand, tree.FaceAngle ?? Angle);
-            else if (IsHingeReleased(tree, grid, band)) Fell(ctx, tree, band, tree.FaceAngle!.Value);
+            // Felling from the opposite side of your notch is proper technique, whichever rule triggers first.
+            bool fromBack = tree.FaceAngle is float face
+                && MathF.Abs(MathF.IEEERemainder(Angle - face, MathF.Tau)) >= MathF.PI * 2f / 3f;
+            if (fraction < ChopRules.FellThreshold.Value && weakBand >= 0) Fell(ctx, tree, weakBand, tree.FaceAngle ?? Angle, directed: fromBack);
+            else if (IsHingeReleased(tree, grid, band)) Fell(ctx, tree, band, tree.FaceAngle!.Value, directed: true);
         }
         else if (!piece.IsStump && weakBand >= 0 && fraction < ChopRules.BuckThreshold.Value)
         {
@@ -139,7 +145,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
         return HitQuality.Normal;
     }
 
-    internal static void Fell(SimContext ctx, TreeData tree, int band, float fallAngle)
+    internal static void Fell(SimContext ctx, TreeData tree, int band, float fallAngle, bool directed)
     {
         int bands = tree.EnsureGrid().Bands;
         tree.State = TreeState.Felled;
@@ -148,7 +154,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
         tree.Pieces.Clear();
         if (band > 0) tree.Pieces.Add(new TrunkSpan(0, band, isStump: true));
         if (band + 1 < bands) tree.Pieces.Add(new TrunkSpan(band + 1, bands));
-        ctx.Emit(new TreeFelled(tree.Id, band, fallAngle, ctx.PlayerId));
+        ctx.Emit(new TreeFelled(tree.Id, band, fallAngle, directed, ctx.PlayerId));
     }
 }
 
@@ -161,6 +167,27 @@ public sealed record ForceFellCommand(int TreeId, float Height, float FallAngle)
         if (tree == null || tree.State != TreeState.Standing) return;
         var grid = tree.EnsureGrid();
         grid.Chop(Height, FallAngle, grid.OriginalRadius(grid.BandAt(Height)) * 0.8f, ChopRules.NotchHalfHeight.Value, ChopRules.NotchWiden.Value);
-        ChopCommand.Fell(ctx, tree, grid.BandAt(Height), FallAngle);
+        ChopCommand.Fell(ctx, tree, grid.BandAt(Height), FallAngle, directed: false);
+    }
+}
+
+/// <summary>
+/// Chop a branch off a felled tree (limbing). One hit per branch: limbing should feel like
+/// popping bubble wrap, not a chore. Standing trees can't be limbed (branches are out of reach).
+/// </summary>
+public sealed record LimbCommand(int TreeId, int BranchIndex) : ISimCommand
+{
+    public void Execute(SimContext ctx)
+    {
+        var tree = ctx.State.Trees.Find(t => t.Id == TreeId);
+        if (tree == null || tree.State != TreeState.Felled) return;
+        var branches = tree.AllBranches();
+        if (BranchIndex < 0 || BranchIndex >= branches.Count || tree.IsBranchCut(BranchIndex)) return;
+        var piece = tree.PieceForBranch(branches[BranchIndex]);
+        if (piece == null || piece.IsStump) return;
+
+        tree.CutBranches.Add(BranchIndex);
+        ctx.Emit(new BranchCut(TreeId, BranchIndex, piece.Start, ctx.PlayerId));
+        if (tree.IsLimbed(piece)) ctx.Emit(new PieceLimbed(TreeId, piece.Start, ctx.PlayerId));
     }
 }

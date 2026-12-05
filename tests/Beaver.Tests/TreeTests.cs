@@ -108,6 +108,98 @@ public class TreeTests
         Assert.Equal(TreeState.Felled, technique.State);
         Assert.Equal(0f, technique.FallAngle, 3); // falls toward the face notch, not the back cut
         Assert.True(technique.Hits < oneSide.Hits, $"technique {technique.Hits} vs one side {oneSide.Hits}");
+        Assert.True(events.OfType<TreeFelled>().Single().Directed);
+        var oneSideEvents = new List<SimEvent>();
+        simA.DrainEvents(oneSideEvents);
+        Assert.False(oneSideEvents.OfType<TreeFelled>().Single().Directed);
+    }
+
+    [Theory]
+    [InlineData(1.07f, 0.85f)] // back cut a bit below the notch (what players do in practice)
+    [InlineData(0.80f, 0.85f)] // textbook: slightly above
+    [InlineData(0.80f, 0.80f)] // level
+    [InlineData(0.80f, 1.10f)] // well above
+    public void Notch_Then_Back_Cut_Counts_As_Directed_Even_If_Heights_Differ(float notchHeight, float backHeight)
+    {
+        var (sim, tree) = MakeTree(11, 0.24f);
+        float face = 1.38f;
+        for (int i = 0; i < 4; i++) sim.Execute(new ChopCommand(tree.Id, notchHeight, face));
+        for (int i = 0; i < 40 && tree.State == TreeState.Standing; i++) sim.Execute(new ChopCommand(tree.Id, backHeight, face + MathF.PI));
+        var events = new List<SimEvent>();
+        sim.DrainEvents(events);
+        var felled = events.OfType<TreeFelled>().Single();
+        Assert.True(felled.Directed, $"fell at band {felled.FellBand} after {tree.Hits} hits");
+        Assert.Equal(face, felled.FallAngle, 3);
+    }
+
+    [Fact]
+    public void Face_Notch_Is_Announced_Once()
+    {
+        var (sim, tree) = MakeTree();
+        for (int i = 0; i < 4; i++) sim.Execute(new ChopCommand(tree.Id, 0.8f, 0.5f));
+        var events = new List<SimEvent>();
+        sim.DrainEvents(events);
+        var notch = events.OfType<FaceNotched>().Single();
+        Assert.Equal(0.5f, notch.Angle, 3);
+    }
+
+    [Fact]
+    public void Branches_Are_Deterministic_And_Within_Species_Range()
+    {
+        var (_, a) = MakeTree();
+        var (_, b) = MakeTree();
+        var ba = a.AllBranches();
+        Assert.Equal(ba, b.AllBranches());
+        var def = a.SpeciesDef;
+        int regular = ba.Count(x => !x.IsTop);
+        Assert.InRange(regular, def.BranchCountMin - def.WhorlSize, def.BranchCountMax + def.WhorlSize);
+        Assert.Single(ba, x => x.IsTop);
+        Assert.All(ba, x => Assert.InRange(x.Height, a.Height * def.BranchStart - 0.5f, a.Height));
+    }
+
+    [Fact]
+    public void Standing_Trees_Cannot_Be_Limbed()
+    {
+        var (sim, tree) = MakeTree();
+        sim.Execute(new LimbCommand(tree.Id, 0));
+        Assert.Empty(tree.CutBranches);
+    }
+
+    [Fact]
+    public void Limbing_Cuts_Each_Branch_Once_And_Reports_When_Done()
+    {
+        var (sim, tree) = MakeTree();
+        sim.Execute(new ForceFellCommand(tree.Id, 0.5f, 0f));
+        var log = tree.Pieces.Single(p => !p.IsStump);
+        int total = tree.BranchesOn(log).Count();
+        Assert.Equal(tree.AllBranches().Count, total); // all branches are above the cut
+        Assert.False(tree.IsLimbed(log));
+
+        foreach (var b in tree.AllBranches()) sim.Execute(new LimbCommand(tree.Id, b.Index));
+        sim.Execute(new LimbCommand(tree.Id, 0)); // already cut: ignored
+
+        var events = new List<SimEvent>();
+        sim.DrainEvents(events);
+        Assert.Equal(total, events.OfType<BranchCut>().Count());
+        Assert.Single(events.OfType<PieceLimbed>());
+        Assert.True(tree.IsLimbed(log));
+    }
+
+    [Fact]
+    public void Branches_Follow_Their_Piece_After_Bucking()
+    {
+        var (sim, tree) = MakeTree();
+        sim.Execute(new ForceFellCommand(tree.Id, 0.5f, 0f));
+        // Buck the log in the middle of the crown so branches end up on both pieces.
+        var grid = tree.Grid!;
+        float cut = tree.Height * 0.6f;
+        for (int i = 0; i < 80 && tree.Pieces.Count < 3; i++)
+            sim.Execute(new ChopCommand(tree.Id, cut, i % 2 == 0 ? MathF.PI / 2 : -MathF.PI / 2));
+        Assert.Equal(3, tree.Pieces.Count);
+        var logs = tree.Pieces.Where(p => !p.IsStump).ToList();
+        int sum = logs.Sum(l => tree.BranchesOn(l).Count());
+        Assert.Equal(tree.AllBranches().Count, sum); // every branch belongs to exactly one log
+        Assert.All(logs, l => Assert.NotEmpty(tree.BranchesOn(l)));
     }
 
     [Fact]
@@ -181,6 +273,7 @@ public class TreeTests
             Assert.Single(loaded.Trees);
             Assert.Equal(tree.Grid!.Radii, loaded.Trees[0].Grid!.Radii);
             Assert.Equal(2, loaded.NextTreeId);
+            Assert.Equal(tree.AllBranches(), loaded.Trees[0].AllBranches());
         }
         finally { Directory.Delete(dir, true); }
     }

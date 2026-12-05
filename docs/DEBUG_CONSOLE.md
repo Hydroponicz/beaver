@@ -53,10 +53,12 @@ Add after `--` in the editor's run arguments or on the command line:
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
 | Input | `input.simkey`, `input.hold <action> <s>`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |
-| Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.logs` (positions + mass); vars `tree.*` (sway, hinge_break, fall_push, impact_speed, spacing) |
+| Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.limb [count] [id]`, `tree.logs` (butt/top positions, mass, branches); vars `tree.*` (sway, hinge_break, fall_push, impact_speed, spacing, branch_hitbox) |
+| Felling guide | `guide.status`, `guide.reset`; vars `guide.felling` (0 off / 1 until learned / 2 always), `guide.learned`, `guide.learn_target`, `guide.focus_distance` |
+| Hints | `hints.list`, `hints.show <id>`, `hints.reset`; vars `hints.enabled`, `hints.read_speed` |
 | Chopping rules | vars `chop.*` (bite, notch_height, notch_widen, clean_bonus, clean_angle, backcut_bonus, backcut_fell_depth, fell_threshold, buck_threshold, face_depth, min_log_bands) |
 | Axe | `axe.swing`, `axe.debug`; vars `axe.*` (windup, strike, recover, hitstop, hitstop_global, reach, power, move_mult, assist_mouse, assist_pad, shake, fov_kick, rumble) |
-| FX / audio | `fx.test`; vars `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `audio.volume` (0–1), `audio.mute`, `audio.chop_pitch_var`; aliases `mute` (toggle), `quiet` (20%), `loud` (80%). Tip: `bind m mute` |
+| FX / audio | `fx.test`; vars `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `fx.max_branches`, `fx.branch_life`, `fx.branch_pop`, `audio.volume` (0–1), `audio.mute`, `audio.chop_pitch_var`; aliases `mute` (toggle), `quiet` (20%), `loud` (80%). Tip: `bind m mute` |
 | Camera extras | `lookat x y z`; vars `cam.shake`, `cam.shake_angle`, `cam.shake_decay` |
 | Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` |
 

@@ -44,6 +44,9 @@ public partial class TreeManager : Node3D
         Events.Subscribe<TreeHit>(OnHit);
         Events.Subscribe<TreeFelled>(OnFelled);
         Events.Subscribe<LogSplit>(OnSplit);
+        Events.Subscribe<BranchCut>(OnBranchCut);
+        Events.Subscribe<PieceLimbed>(OnPieceLimbed);
+        AddChild(new FellingGuide { Name = "FellingGuide" });
         RebuildAll();
     }
 
@@ -56,10 +59,14 @@ public partial class TreeManager : Node3D
         Events.Unsubscribe<TreeHit>(OnHit);
         Events.Unsubscribe<TreeFelled>(OnFelled);
         Events.Unsubscribe<LogSplit>(OnSplit);
+        Events.Unsubscribe<BranchCut>(OnBranchCut);
+        Events.Unsubscribe<PieceLimbed>(OnPieceLimbed);
         if (Instance == this) Instance = null;
     }
 
-    private TreeData? Data(int id) => Sim.State.Trees.FirstOrDefault(t => t.Id == id);
+    public TreeData? Data(int id) => Sim.State.Trees.FirstOrDefault(t => t.Id == id);
+
+    public TreeView? ViewOf(int id) => _views.TryGetValue(id, out var v) ? v : null;
 
     /// <summary>Everything the axe can currently target (for aim assist).</summary>
     public IEnumerable<TrunkTargetInfo> Targets()
@@ -158,7 +165,6 @@ public partial class TreeManager : Node3D
         var tree = Data(e.TreeId);
         if (tree == null || !_views.TryGetValue(e.TreeId, out var view)) return;
         var logSpan = tree.Pieces.FirstOrDefault(p => !p.IsStump);
-        var crown = view.TakeCrown();
         view.Rebuild(tree); // now a stump
 
         if (logSpan != null)
@@ -166,7 +172,6 @@ public partial class TreeManager : Node3D
             var piece = new TreePiece();
             AddChild(piece);
             piece.Init(tree, logSpan, view.GlobalTransform);
-            piece.AttachCrown(crown);
             piece.Impact += OnPieceImpact;
             _pieces[(tree.Id, logSpan.Start)] = piece;
 
@@ -184,7 +189,6 @@ public partial class TreeManager : Node3D
             piece.Joint = joint;
             piece.AngularVelocity = axis * FallPush.Value;
         }
-        else crown?.QueueFree();
 
         var basePos = view.GlobalTransform * new Vector3(0, (e.FellBand + 0.5f) * TrunkGrid.DefaultBandHeight, 0);
         FxManager.Instance?.FellSounds(basePos);
@@ -203,7 +207,7 @@ public partial class TreeManager : Node3D
         if (tree == null) return;
         var colors = TreeColors.For(tree.SpeciesDef);
         float strength = Mathf.Clamp(speed / 8f, 0.15f, 1.5f);
-        bool first = !piece.Landed && piece.Crown != null && speed > 3f;
+        bool first = !piece.Landed && speed > 3f;
 
         var (a, b) = piece.AxisWorld();
         FxManager.Instance?.Dust(first ? (a + b) * 0.5f : point, first ? (a - b).Length() * 0.5f : 0.5f, strength);
@@ -212,15 +216,8 @@ public partial class TreeManager : Node3D
         if (first)
         {
             piece.Landed = true;
-            if (piece.TakeCrown() is { } crown)
-            {
-                var center = crown.GlobalTransform * crown.GetAabb().GetCenter();
-                FxManager.Instance?.Leaves(center, crown.GetAabb().Size.Length() * 0.3f, colors.Crown);
-                // Branches shatter on impact: the crown bursts into leaves and shrinks away.
-                var tween = crown.CreateTween();
-                tween.TweenProperty(crown, "scale", Vector3.One * 0.01f, 0.6f).SetEase(Tween.EaseType.In).SetTrans(Tween.TransitionType.Back);
-                tween.TweenCallback(Callable.From(crown.QueueFree));
-            }
+            // The crown smashes into the ground: a big leaf burst (branches stay on for limbing).
+            if (piece.HasBranches) FxManager.Instance?.Leaves(piece.FoliageCenterWorld(), tree.Height * 0.2f, colors.Crown);
         }
 
         float shake = LandShake.Value * strength;
@@ -240,7 +237,6 @@ public partial class TreeManager : Node3D
         var tree = Data(e.TreeId);
         if (tree == null || !_pieces.Remove((e.TreeId, e.OldStart), out var old)) return;
         var spans = tree.Pieces.Where(p => !p.IsStump && p.Start >= e.OldStart && p.End <= e.OldEnd).ToList();
-        var crown = old.TakeCrown();
         foreach (var span in spans)
         {
             var piece = new TreePiece();
@@ -250,7 +246,6 @@ public partial class TreeManager : Node3D
             piece.AngularVelocity = old.AngularVelocity;
             piece.Landed = old.Landed;
             piece.Impact += OnPieceImpact;
-            if (span.End == e.OldEnd) piece.AttachCrown(crown);
             _pieces[(tree.Id, span.Start)] = piece;
             // Small pop apart so the split reads clearly.
             var (a, b) = piece.AxisWorld();
@@ -263,6 +258,32 @@ public partial class TreeManager : Node3D
         FxManager.Instance?.Chips(cutPoint, Vector3.Up, TreeColors.For(tree.SpeciesDef).Wood, TreeColors.For(tree.SpeciesDef).Bark, 1.4f);
         FxManager.Instance?.Crack(cutPoint);
         if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Flash("Bucked!", new Color("EBC98F"), 0.9f);
+    }
+
+    // ------------------------------------------------------------------ limbing
+
+    private void OnBranchCut(BranchCut e)
+    {
+        var tree = Data(e.TreeId);
+        if (tree == null || !_pieces.TryGetValue((e.TreeId, e.PieceStart), out var piece)) return;
+        var branch = tree.AllBranches()[e.BranchIndex];
+        var colors = TreeColors.For(tree.SpeciesDef);
+        piece.RebuildBranches(tree);
+
+        Vector3 basePoint = piece.GlobalTransform * BranchMeshBuilder.BasePoint(tree, branch);
+        Vector3 foliage = piece.GlobalTransform * BranchMeshBuilder.FoliageCenter(tree, branch);
+        Vector3 dirWorld = (piece.GlobalBasis * BranchMeshBuilder.Direction(branch)).Normalized();
+        FxManager.Instance?.Leaves(foliage, branch.FoliageSize, colors.Crown);
+        FxManager.Instance?.Chips(basePoint, dirWorld, colors.Wood, colors.Bark, 0.6f);
+        FxManager.Instance?.BranchSnap(basePoint);
+        if (BranchMeshBuilder.BuildSingle(tree, branch) is { } mesh)
+            FxManager.Instance?.BranchDebris(mesh, new Transform3D(piece.GlobalBasis, basePoint), dirWorld, branch.Length, piece.LinearVelocity);
+        piece.ApplyImpulse(-dirWorld * piece.Mass * 0.01f, basePoint - piece.GlobalPosition);
+    }
+
+    private void OnPieceLimbed(PieceLimbed e)
+    {
+        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Flash("Limbed!", new Color("9BD46A"), 0.9f);
     }
 
     // ------------------------------------------------------------------ console
@@ -353,6 +374,7 @@ public partial class TreeManager : Node3D
             sb.Append($"weakest band {band} ({band * g.BandHeight:0.00}m): {frac:P0} wood left (falls below {ChopRules.FellThreshold.Value:P0})\n");
         }
         else sb.Append("untouched\n");
+        sb.Append($"branches {t.AllBranches().Count - t.CutBranches.Count}/{t.AllBranches().Count} left\n");
         sb.Append($"face notch {(t.FaceAngle is float f ? $"{Mathf.RadToDeg(f):0}°" : "none")}\n");
         sb.Append("pieces: " + string.Join(", ", t.Pieces.Select(p => $"[{p.Start}-{p.End}{(p.IsStump ? " stump" : "")}]")));
         return sb.ToString();
@@ -376,6 +398,31 @@ public partial class TreeManager : Node3D
         return $"Felled #{t.Id}.";
     }
 
+    [ConCommand("tree.limb", "Cut branches off the nearest felled tree: tree.limb [count] [id] (count 0 = all)")]
+    private static string LimbCmd(int count = 0, int id = -1)
+    {
+        var sim = Game.Instance.Sim;
+        TreeData? t;
+        if (id >= 0) t = sim.State.Trees.FirstOrDefault(x => x.Id == id);
+        else
+        {
+            var p = PlayerController.Local?.GlobalPosition ?? Vector3.Zero;
+            t = sim.State.Trees.Where(x => x.State == TreeState.Felled && x.CutBranches.Count < x.AllBranches().Count)
+                .OrderBy(x => new Vector3(x.X, x.Y, x.Z).DistanceSquaredTo(p)).FirstOrDefault();
+        }
+        if (t == null || t.State != TreeState.Felled) return "No felled tree with branches.";
+        int cut = 0;
+        foreach (var b in t.AllBranches())
+        {
+            if (count > 0 && cut >= count) break;
+            if (t.IsBranchCut(b.Index)) continue;
+            sim.Execute(new LimbCommand(t.Id, b.Index), Simulation.LocalPlayerId);
+            cut++;
+        }
+        Game.Instance.PumpSimEvents();
+        return $"Cut {cut} branches off #{t.Id} ({t.AllBranches().Count - t.CutBranches.Count} left).";
+    }
+
     [ConCommand("tree.logs", "List physical log pieces (position, mass)")]
     private static string Logs()
     {
@@ -384,7 +431,10 @@ public partial class TreeManager : Node3D
         foreach (var piece in Instance._pieces.Values)
         {
             var p = piece.GlobalPosition;
-            sb.Append($"\n  {piece.Name}: ({p.X:0.00}, {p.Y:0.00}, {p.Z:0.00}) {piece.Mass:0} kg{(piece.Sleeping ? " sleeping" : "")}");
+            var data = Instance.Data(piece.TreeId);
+            int branches = data?.BranchesOn(piece.Span).Count() ?? 0;
+            var (a, b) = piece.AxisWorld();
+            sb.Append($"\n  {piece.Name}: butt ({a.X:0.0}, {a.Y:0.0}, {a.Z:0.0}) top ({b.X:0.0}, {b.Y:0.0}, {b.Z:0.0}) {piece.Mass:0} kg, {branches} branches{(piece.Sleeping ? " sleeping" : "")}{(piece.Joint != null ? " hinged" : "")}");
         }
         return sb.ToString();
     }
