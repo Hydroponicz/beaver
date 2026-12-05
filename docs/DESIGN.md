@@ -112,6 +112,8 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Money shows top-right, counts up and pops on income; sales show a floating "+$" (green = limbed) and a cash sound.
   - Lying logs are saved (position/rotation) and come back on load.
 - 2026-12-05 — Idea for ~1.0 (with day/night): players build homes/sleeping quarters at their operation to skip the night.
+- 2026-12-05 — **Dragging is a visible rope** (producer request): tied exactly where you press Interact on the log, held in your hand. It only pulls when taut and sags when slack. Tie near an end to pull a log straight, or in the middle to drag it sideways. The rope's angle lifts the tied end a little.
+- 2026-12-05 — **Performance target (producer request): 120 fps** on the 8 × 8 km maps on a mid-range gaming PC (proposal: RTX 3060 / Ryzen 5 5600 class at 1080p, medium-high settings). Steam Deck stays at 60 (low settings), 30 minimum. 120 fps = 8.3 ms per frame for everything, so world streaming, tree drawing and physics need budgets from the start. Claude can only measure CPU timings here; real fps comes from the producer's playtests (the `perf` overlay).
 - 2026-12-05 — **World (producer decision):** every save is a procedurally generated, forested, mountainous area of about **8 × 8 km**, from a seed.
   - The log yard always spawns at **low elevation** (valley floor).
   - Trees get **bigger and denser the farther they are from the yard**, so hauling (trucks) and a real operation become necessary.
@@ -128,5 +130,5 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
 - Sci-fi tone and the story bridge to it.
-- Minimum hardware target (proposal: Steam Deck must run at 60 fps at low settings, 30 minimum).
+- Exact minimum/recommended hardware (see the 120 fps target in the decisions log).
 - Full factory list beyond the sawmill and furniture factory.
