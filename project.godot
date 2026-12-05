@@ -1,0 +1,40 @@
+; Engine configuration file.
+; Input actions are registered in code (src/Input/InputSetup.cs) so defaults live in
+; version control as readable C#. Actions defined in the editor's Input Map take priority.
+
+config_version=5
+
+[application]
+
+config/name="Beaver"
+config/version="0.0.1"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+config/icon="res://icon.svg"
+
+[autoload]
+
+Game="*res://src/Bootstrap/Game.cs"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[dotnet]
+
+project/assembly_name="Beaver"
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2

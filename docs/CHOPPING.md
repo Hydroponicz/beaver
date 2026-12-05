@@ -10,6 +10,11 @@ follow where you actually hit, chips flying, real felling technique, heavy satis
 - Only the affected ring vertices are rebuilt. Cut faces get fresh-wood / heartwood vertex colors, so the notch reads clearly against the bark.
 - Hits that land close together deepen one notch. Scattered hits make messy, shallow cuts. **Accuracy is rewarded.**
 
+## Philosophy: fun over realism (agreed 2026-12-05)
+Realistic notching is the *look*, not a test. The priority is a fun, juicy fall with great
+feedback. Felling technique is a light, optional skill layer: the notch side steers the fall,
+but the game is generous. Players should never feel punished or slowed down by realism.
+
 ## Felling (real technique, simplified)
 - **Face notch** on the side you want the tree to fall toward.
 - **Back cut** on the opposite side, slightly higher.

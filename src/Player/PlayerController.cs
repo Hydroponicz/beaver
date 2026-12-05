@@ -1,0 +1,206 @@
+using Beaver.Core;
+using Beaver.Debugging;
+using Beaver.Input;
+using Godot;
+
+namespace Beaver.Player;
+
+/// <summary>
+/// Third-person character controller (placeholder capsule until we have a Meshy character).
+/// Camera-relative movement, sprint, jump, coyote time, jump buffering, and a noclip fly
+/// mode for testing.
+/// </summary>
+public partial class PlayerController : CharacterBody3D
+{
+    public static PlayerController? Local { get; private set; }
+
+    private static readonly CVar<float> WalkSpeed = new CVar<float>("player.walk_speed", 4.5f, "Walk speed (m/s)", CVarFlags.Cheat).WithRange(0f, 50f);
+    private static readonly CVar<float> SprintSpeed = new CVar<float>("player.sprint_speed", 7.5f, "Sprint speed (m/s)", CVarFlags.Cheat).WithRange(0f, 100f);
+    private static readonly CVar<float> JumpVelocity = new CVar<float>("player.jump", 5.2f, "Jump velocity (m/s)", CVarFlags.Cheat).WithRange(0f, 50f);
+    private static readonly CVar<float> Acceleration = new CVar<float>("player.accel", 14f, "Ground acceleration").WithRange(0.1f, 100f);
+    private static readonly CVar<float> AirControl = new CVar<float>("player.air_control", 0.3f, "Air control (0-1)").WithRange(0f, 1f);
+    private static readonly CVar<float> TurnSpeed = new CVar<float>("player.turn_speed", 12f, "How fast the body turns toward movement").WithRange(0.1f, 50f);
+    private static readonly CVar<float> GravityScale = new CVar<float>("player.gravity", 1.6f, "Gravity multiplier (higher = snappier jumps)").WithRange(0f, 10f);
+    private static readonly CVar<float> CoyoteTime = new CVar<float>("player.coyote", 0.12f, "Grace time to jump after leaving a ledge (s)").WithRange(0f, 1f);
+    private static readonly CVar<float> JumpBuffer = new CVar<float>("player.jump_buffer", 0.12f, "Jump pressed slightly early still counts (s)").WithRange(0f, 1f);
+    private static readonly CVar<float> NoclipSpeed = new CVar<float>("player.noclip_speed", 15f, "Noclip fly speed (m/s)").WithRange(1f, 500f);
+
+    private float _gravity;
+    private float _coyoteTimer;
+    private float _jumpBufferTimer;
+    private MeshInstance3D _body = null!;
+    private CollisionShape3D _collider = null!;
+
+    public CameraRig Rig { get; private set; } = null!;
+    public bool Noclip { get; private set; }
+    public Vector3 SpawnPoint { get; set; }
+
+    public override void _Ready()
+    {
+        Local = this;
+        _gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity").AsDouble();
+        SpawnPoint = GlobalPosition;
+
+        _collider = new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.35f, Height = 1.8f }, Position = new Vector3(0, 0.9f, 0) };
+        AddChild(_collider);
+
+        // Placeholder body: capsule + "nose" so facing direction is visible.
+        var mat = new StandardMaterial3D { AlbedoColor = new Color("E0A030") };
+        _body = new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.35f, Height = 1.8f }, Position = new Vector3(0, 0.9f, 0) };
+        _body.MaterialOverride = mat;
+        AddChild(_body);
+        var nose = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.2f, 0.12f, 0.25f) }, Position = new Vector3(0, 0.65f, -0.35f) };
+        nose.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("2E2E33") };
+        _body.AddChild(nose);
+
+        Rig = new CameraRig { Name = "CameraRig" };
+        Rig.Init(this, GetRid());
+        AddChild(Rig);
+        CameraRig.FirstPerson.Changed += UpdateBodyVisibility;
+        UpdateBodyVisibility();
+
+        Game.Instance.SetMouseCaptured(true);
+    }
+
+    public override void _ExitTree()
+    {
+        CameraRig.FirstPerson.Changed -= UpdateBodyVisibility;
+        if (Local == this) Local = null;
+    }
+
+    private void UpdateBodyVisibility()
+    {
+        // In first person the body still casts a shadow but isn't drawn (no clipping into the camera).
+        var mode = CameraRig.FirstPerson.Value ? GeometryInstance3D.ShadowCastingSetting.ShadowsOnly : GeometryInstance3D.ShadowCastingSetting.On;
+        _body.CastShadow = mode;
+        foreach (var child in _body.GetChildren())
+            if (child is GeometryInstance3D g) g.CastShadow = mode;
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (Game.Instance.GameplayInputBlocked) return;
+        if (e.IsActionPressed(Actions.Pause))
+        {
+            Game.Instance.SetMouseCaptured(false);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (e is InputEventMouseButton { Pressed: true } && Godot.Input.MouseMode != Godot.Input.MouseModeEnum.Captured)
+        {
+            Game.Instance.SetMouseCaptured(true);
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        using var _ = Profiler.Measure("Player.Physics");
+        float dt = (float)delta;
+        bool blocked = Game.Instance.GameplayInputBlocked;
+
+        Vector2 input = blocked ? Vector2.Zero
+            : Godot.Input.GetVector(Actions.MoveLeft, Actions.MoveRight, Actions.MoveForward, Actions.MoveBack);
+        Vector3 wish = Rig.YawBasis * new Vector3(input.X, 0, input.Y);
+        if (wish.LengthSquared() > 1f) wish = wish.Normalized();
+
+        if (Noclip)
+        {
+            FlyNoclip(wish, blocked, dt);
+            return;
+        }
+
+        bool sprinting = !blocked && Godot.Input.IsActionPressed(Actions.Sprint);
+        float speed = sprinting ? SprintSpeed.Value : WalkSpeed.Value;
+
+        // Timers for forgiving jumps.
+        _coyoteTimer = IsOnFloor() ? CoyoteTime.Value : _coyoteTimer - dt;
+        _jumpBufferTimer = !blocked && Godot.Input.IsActionJustPressed(Actions.Jump) ? JumpBuffer.Value : _jumpBufferTimer - dt;
+
+        Vector3 v = Velocity;
+        if (!IsOnFloor()) v.Y -= _gravity * GravityScale.Value * dt;
+
+        if (_jumpBufferTimer > 0 && _coyoteTimer > 0)
+        {
+            v.Y = JumpVelocity.Value;
+            _jumpBufferTimer = 0;
+            _coyoteTimer = 0;
+        }
+
+        float control = IsOnFloor() ? 1f : AirControl.Value;
+        Vector3 horizontal = new(v.X, 0, v.Z);
+        horizontal = horizontal.Lerp(wish * speed, 1f - Mathf.Exp(-Acceleration.Value * control * dt));
+        v.X = horizontal.X;
+        v.Z = horizontal.Z;
+        Velocity = v;
+        MoveAndSlide();
+
+        // Body faces movement in third person; faces the camera in first person.
+        float targetYaw = Rotation.Y;
+        if (Rig.IsFirstPerson) targetYaw = Rig.Yaw;
+        else if (wish.LengthSquared() > 0.01f) targetYaw = Mathf.Atan2(-wish.X, -wish.Z);
+        Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, targetYaw, 1f - Mathf.Exp(-TurnSpeed.Value * dt)), 0);
+
+        if (GlobalPosition.Y < -50f) Respawn();
+    }
+
+    private void FlyNoclip(Vector3 wish, bool blocked, float dt)
+    {
+        float vertical = 0;
+        if (!blocked)
+        {
+            if (Godot.Input.IsActionPressed(Actions.Jump)) vertical += 1;
+            if (Godot.Input.IsActionPressed(Actions.Sprint)) vertical -= 1;
+        }
+        Vector3 move = wish + Vector3.Up * vertical;
+        GlobalPosition += move * NoclipSpeed.Value * dt;
+        Velocity = Vector3.Zero;
+    }
+
+    public void SetNoclip(bool on)
+    {
+        Noclip = on;
+        _collider.Disabled = on;
+    }
+
+    public void Respawn()
+    {
+        GlobalPosition = SpawnPoint;
+        Velocity = Vector3.Zero;
+        ResetPhysicsInterpolation();
+    }
+
+    // ------------------------------------------------------------------ console
+
+    private static PlayerController Require() =>
+        Local ?? throw new System.InvalidOperationException("No player in the scene.");
+
+    [ConCommand("noclip", "Toggle fly mode (Space = up, Shift/L3 = down)")]
+    private static string NoclipCmd()
+    {
+        var p = Require();
+        p.SetNoclip(!p.Noclip);
+        return $"noclip {(p.Noclip ? "ON" : "OFF")}";
+    }
+
+    [ConCommand("tp", "Teleport the player: tp <x> <y> <z>")]
+    private static void Teleport(float x, float y, float z)
+    {
+        var p = Require();
+        p.GlobalPosition = new Vector3(x, y, z);
+        p.Velocity = Vector3.Zero;
+        p.ResetPhysicsInterpolation();
+    }
+
+    [ConCommand("pos", "Print the player's position")]
+    private static string PositionCmd() => $"{Require().GlobalPosition:F2}";
+
+    [ConCommand("respawn", "Move the player back to spawn")]
+    private static void RespawnCmd() => Require().Respawn();
+
+    [ConCommand("view", "Toggle first/third person camera")]
+    private static string View()
+    {
+        Require().Rig.ToggleView();
+        return CameraRig.FirstPerson.Value ? "First person" : "Third person";
+    }
+}

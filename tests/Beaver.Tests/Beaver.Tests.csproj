@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the engine-independent code (Core, Sim, Save, DevConsole).
+       Run: dotnet test tests/Beaver.Tests -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Beaver.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Core/**/*.cs" Link="Src/Core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../src/Sim/**/*.cs" Link="Src/Sim/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../src/Save/**/*.cs" Link="Src/Save/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../src/DevConsole/**/*.cs" Link="Src/DevConsole/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

@@ -5,24 +5,41 @@ Stylized low-poly: chunky simplified shapes, flat or softly shaded faces, slight
 exaggerated proportions, muted natural palette with warm accent colors. Readable
 silhouettes from a distance. No photorealism, no fine noise or grime.
 
+### Proposed direction: "Warm Timberland" (awaiting producer test batch)
+- **Geometry:** faceted low-poly, visible flat faces. Chunky, slightly toy-like proportions for
+  machines and characters (bigger wheels, cabs and hands), but grounded, not cartoony.
+- **Textures:** flat color blocks only. No painted detail, no baked lighting or shadows, no PBR
+  detail maps. Our lighting and atmosphere (sun, fog, sunsets, dust) do the mood work.
+  This also lets our procedural trees match Meshy assets exactly.
+- **Palette:** muted naturals (moss greens, bark browns, warm fresh-wood tan) + one strong
+  accent for machines (orange-yellow). Sci-fi tier introduces cool teal/white accents later.
+- **Why:** reads well from far away (important for the tycoon camera and many trees), is cheap to
+  render, hides AI-generation inconsistencies better than detailed styles, and ages well.
+- **Test batch before committing:** axe, lumberjack character, log truck, small sawmill building.
+  Claude cleans them and drops them into the test world next to placeholder trees, then we decide.
+
 ## Meshy style prompt (reuse for EVERY asset)
 Replace `[SUBJECT]` only. Keep everything else identical so assets match.
 
 **Prompt:**
 ```
 Stylized low-poly 3D game asset of [SUBJECT]. Chunky simplified proportions,
-slightly exaggerated shapes, clean flat-shaded faces, large readable color blocks,
-muted natural colors with warm accents, minimal surface detail, no text, no logos,
-single object, centered, neutral pose, game-ready.
+slightly exaggerated shapes, clean flat-shaded faces, large readable flat color blocks,
+muted natural colors with warm accents, minimal surface detail, no baked lighting,
+no text, no logos, single object, centered, neutral pose, game-ready.
 ```
 
 **Negative prompt:**
 ```
-photorealistic, realistic, high detail, noisy texture, grime, scratches, text,
-logos, brand names, multiple objects, background, ground plane
+photorealistic, realistic, high detail, noisy texture, grime, scratches, baked shadows,
+ambient occlusion, gradients, text, logos, brand names, multiple objects, background,
+ground plane
 ```
 
-**Meshy settings:** use the low-poly / target-polycount option where available.
+**Meshy settings:** use the low-poly / target-polycount option where available. Turn off
+PBR/detail maps if offered (we only want base color). Symmetry on for characters and vehicles.
+For best consistency, make one "style reference" image and use image-to-3D with it, or
+reuse the exact text prompt above.
 Record the exact art style and settings used here once chosen, so we never drift:
 - Art style: _TBD_
 - Target polycount: see budgets below

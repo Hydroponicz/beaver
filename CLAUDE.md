@@ -29,7 +29,35 @@ and update the docs once agreed.
 7. **Profile early.** Each major system reports its per-frame cost to the debug overlay.
 8. Code style: standard C# conventions (PascalCase types/methods, _camelCase private fields), nullable enabled, small focused classes.
 
+## Project structure
+```
+project.godot, Beaver.csproj     Godot 4.7.2 C# project (Godot.NET.Sdk 4.7.2, net8.0)
+scenes/Main.tscn                 Entry scene (currently the M0 test world)
+debug/                           autoexec.cfg + quick_commands.cfg (dev console scripts, shipped)
+src/Core/        PURE C#         Log, EventBus, Profiler, NumberFormat
+src/Sim/         PURE C#         GameState, Simulation (fixed tick), commands, events, Economy
+src/Save/        PURE C#         SaveSystem (JSON, atomic writes, .bak, migrations)
+src/DevConsole/  PURE C#         Console engine: [ConCommand], CVar<T>, parser, autocomplete
+src/Bootstrap/   Godot           Game autoload (owns everything), KeyBinds
+src/Input/       Godot           Actions, InputSetup (default bindings), InputDevices, InputPrompts, Rumble
+src/Debug/       Godot           Console UI, perf overlay, engine/game console commands
+src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person)
+src/World/       Godot           TestWorld (placeholder map built in code)
+tests/Beaver.Tests               xUnit tests for the PURE folders (has .gdignore)
+docs/                            Design docs
+```
+**PURE folders must never reference Godot** (`using Godot` is forbidden there). That keeps them unit-testable and lets the simulation run on a co-op host.
+
+## Building & verifying (for Claude)
+- Unit tests: `dotnet test tests/Beaver.Tests`
+- Compile check: `dotnet build Beaver.csproj` (no Godot needed)
+- Real engine smoke test (Godot 4.7.2 mono binary downloaded from GitHub releases into the scratchpad):
+  `godot --headless --quit-after 300 -- '--exec=<commands>'` — console output goes to stdout when headless.
+- Screenshots: `xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-driver opengl3 -- '--exec=delay 3 "screenshot name; quit"'` → `~/.local/share/godot/app_userdata/Beaver/screenshots/`
+- Always run tests + build before pushing. Smoke-test in the engine when touching Godot-layer code.
+
 ## Docs
 - `docs/DESIGN.md` — pillars, core loop, progression, decisions log, open questions.
 - `docs/ART_GUIDE.md` — Meshy style prompt, palette, asset specs, Blender pipeline.
 - `docs/CHOPPING.md` — technical design of the tree chopping/notching system.
+- `docs/DEBUG_CONSOLE.md` — how to use the console and how to add commands/cvars to new features.

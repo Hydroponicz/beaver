@@ -1,0 +1,63 @@
+# Debug Console
+
+Available in debug builds (running from the editor) and in exported builds launched with `--console`.
+
+## Opening
+| Device | Open/close | Use |
+|---|---|---|
+| Keyboard | `` ` `` (backtick) or **F1** | Type commands. **Tab** autocompletes, **Up/Down** = history, **Ctrl+L** clears, **Esc** closes |
+| Gamepad | Hold **Back/Create/View** + press **Start/Options/Menu** | **D-pad** picks a quick command or recent command, **A/Cross** runs it, **B/Circle** closes |
+
+**F3** toggles the performance overlay.
+
+## Basics
+- `help` lists every command. `help <name>` shows usage.
+- `cvars [filter]` lists variables (tunable values). `find <text>` searches everything.
+- Type a variable name to see it; `name value` sets it, e.g. `cam.fov 90`.
+- `toggle <bool var>`, `reset <var>` / `reset all`.
+- Numbers accept suffixes: `give money 1.5M`, `give wood 2k`, `1e9`.
+- Chain commands with `;`: `give money 1M; wallet`.
+- `alias rich "give money 1M; give wood 10k"`, then type `rich`.
+- `bind F5 "give money 1M"` runs commands from a key. `binds` lists them, `unbind F5` removes one.
+- `delay 2 "screenshot"` runs commands after a delay (real seconds).
+
+## Files
+| File | Purpose |
+|---|---|
+| `user://settings.cfg` | Auto-saved player settings (variables marked Archive) and binds |
+| `res://debug/autoexec.cfg` | Shared dev setup, in git. Runs at startup |
+| `user://autoexec.cfg` | Your personal startup script, not in git |
+| `res://debug/quick_commands.cfg` | Gamepad quick-command list (`Label \| command`) |
+| `user://quick_commands.cfg` | Your extra quick commands |
+
+`user://` on Windows is `%APPDATA%\Godot\app_userdata\Beaver\`.
+
+## Launch options
+Add after `--` in the editor's run arguments or on the command line:
+- `--console`: enable the console in exported builds
+- `--exec="give money 1M; noclip"`: run commands right after startup
+
+## Current commands (M0)
+| Area | Commands |
+|---|---|
+| Console | `help`, `cvars`, `find`, `echo`, `clear`, `set`, `reset`, `toggle`, `alias`, `unalias`, `exec`, `bind`, `unbind`, `binds`, `delay`, `con.open`, `con.close`, `quick.reload` |
+| Economy | `give`, `setres`, `wallet`, `newgame` |
+| Saves | `save [slot]`, `load [slot]`, `saves`, `save.delete` |
+| Simulation | `sim.info`, `sim.pause`, `sim.step`, var `sim.tickrate` |
+| Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` |
+| Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
+| Input | `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
+| Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |
+| Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` |
+
+## Adding commands to a new feature (rule: every feature does this)
+```csharp
+// A tunable value, declared next to the code that uses it:
+static readonly CVar<float> HitStop =
+    new CVar<float>("chop.hitstop", 0.06f, "Freeze time on hit (s)").WithRange(0f, 0.5f);
+
+// A command: any static method. Parameters are parsed automatically.
+[ConCommand("tree.spawn", "Spawn a tree in front of the player")]
+static string SpawnTree(TreeSpecies species = TreeSpecies.Pine, float size = 1f) { ...; return "Spawned"; }
+```
+Flags: `CVarFlags.Archive` (saved as a player setting), `Cheat` (gameplay-changing, host-only in co-op later), `ReadOnly`.
