@@ -97,6 +97,8 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - 2026-12-05 — First-time contextual hints, data-driven (`data/hints.json`), shown once each.
 - 2026-12-05 — Branches + limbing: one hit per branch. Unlimbed logs can still be sold at a lower price (implemented with the M2 economy).
 
+- 2026-12-05 — Bucking will be required for processing: the sawmill/log deck only accepts logs up to a max length (~4 m, tunable), so trunks must be cut into shorter logs before they become planks. Optional standard lengths (e.g. 2.5/4 m) give a small bonus and plank yield rewards limbed, right-length logs. Needs a length guide (like the felling arrow). Hand-bucking is the manual version of what the cut-to-length harvester automates later. (Planned for M2 economy / M6 sawmill.)
+
 ## Open questions
 - Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
