@@ -76,7 +76,7 @@ public sealed class Simulation
         _ctx.PlayerId = -1;
         foreach (var system in _systems)
         {
-            using (Profiler.Measure("Sim." + system.Name))
+            using (Profiler.Measure("Sim.Advance/" + system.Name))
                 system.Tick(_ctx, dt);
         }
         State.Tick++;

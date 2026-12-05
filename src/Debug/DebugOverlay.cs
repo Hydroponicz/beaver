@@ -69,7 +69,8 @@ public partial class DebugOverlay : CanvasLayer
         _sb.Clear();
         double fps = Engine.GetFramesPerSecond();
         _sb.Append($"FPS {fps,4:0}   frame {1000.0 / Mathf.Max(fps, 1):0.0}ms\n");
-        _sb.Append($"process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000,6:0.00}ms  physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000,6:0.00}ms\n");
+        _sb.Append($"game code {Profiler.TotalTopLevelAvgMs,6:0.000}ms  (budget {1000.0 / Mathf.Max(fps, 1):0.0}ms)\n");
+        _sb.Append($"engine process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000,5:0.0}ms  physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000,5:0.0}ms (incl. engine waits)\n");
         _sb.Append($"draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame),5:0}  objects {Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame),5:0}  tris {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1000.0,7:0.0}k\n");
         _sb.Append($"nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount),5:0}  vram {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576.0,6:0}MB  managed {System.GC.GetTotalMemory(false) / 1048576.0:0.0}MB\n");
         _sb.Append($"sim tick {sim.State.Tick} @ {sim.TickRate}/s{(sim.Paused ? " PAUSED" : "")}  timescale {Engine.TimeScale}\n");

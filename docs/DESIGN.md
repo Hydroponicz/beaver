@@ -88,6 +88,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - 2026-12-05 — Camera: third-person on foot + optional first-person; vehicle cameras later.
 - 2026-12-05 — Chopping: fun and feedback over realism; notching is visual + a light optional skill.
 - 2026-12-05 — M0 foundation built: sim/display split, debug console, input (KB/M + all gamepads), saves, overlay, 3rd-person controller.
+- 2026-12-05 — M0 KB/M playtest passed: sensitivity, walk speed, jump and camera feel approved. Producer dev PC: RTX 3060 + i5-11400 (120 fps cap). Controller pass pending.
 - 2026-12-05 — Chopping inspired by the feel of survival games like The Forest, with deeper chipping and notching. Our own implementation and art.
 
 ## Open questions

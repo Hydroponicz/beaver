@@ -47,6 +47,21 @@ public static class Profiler
     public static bool Enabled { get; set; } = true;
     public static IReadOnlyList<Entry> Entries => EntryList;
 
+    /// <summary>
+    /// Sum of all top-level scopes' smoothed averages (ms/frame). Nested scopes use a '/'
+    /// in their name (e.g. "Sim.Advance/Wages") and are excluded to avoid double counting.
+    /// </summary>
+    public static double TotalTopLevelAvgMs
+    {
+        get
+        {
+            double total = 0;
+            foreach (var e in EntryList) if (!e.Name.Contains('/')) total += e.AvgMs;
+            return total;
+        }
+    }
+
+    /// <summary>Use "Parent/Child" names for scopes nested inside another measured scope.</summary>
     public static Scope Measure(string name)
     {
         if (!Enabled) return default;

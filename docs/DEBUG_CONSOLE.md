@@ -8,7 +8,12 @@ Available in debug builds (running from the editor) and in exported builds launc
 | Keyboard | `` ` `` (backtick) or **F1** | Type commands. **Tab** autocompletes, **Up/Down** = history, **Ctrl+L** clears, **Esc** closes |
 | Gamepad | Hold **Back/Create/View** + press **Start/Options/Menu** | **D-pad** picks a quick command or recent command, **A/Cross** runs it, **B/Circle** closes |
 
-**F3** toggles the performance overlay.
+**F3** toggles the performance overlay. Watch **game code** (our own measured cost per frame). The engine
+"process" number includes time Godot spends waiting (frame caps, vsync), so it jumps around and is not a problem by itself.
+
+> **Running from the editor:** Godot 4.4+ embeds the game in the editor, and editor shortcuts win.
+> **F1** (help) and **F5–F8** (run/pause/stop) won't reach the game. Bind other keys (e.g. `K`, `Kp1`)
+> or turn off game embedding in the editor's Game tab.
 
 ## Basics
 - `help` lists every command. `help <name>` shows usage.
@@ -18,7 +23,7 @@ Available in debug builds (running from the editor) and in exported builds launc
 - Numbers accept suffixes: `give money 1.5M`, `give wood 2k`, `1e9`.
 - Chain commands with `;`: `give money 1M; wallet`.
 - `alias rich "give money 1M; give wood 10k"`, then type `rich`.
-- `bind F5 "give money 1M"` runs commands from a key. `binds` lists them, `unbind F5` removes one.
+- `bind K "give money 1M"` runs commands from a key. `binds` lists them, `unbind K` removes one.
 - `delay 2 "screenshot"` runs commands after a delay (real seconds).
 
 ## Files
@@ -46,7 +51,7 @@ Add after `--` in the editor's run arguments or on the command line:
 | Simulation | `sim.info`, `sim.pause`, `sim.step`, var `sim.tickrate` |
 | Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` |
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
-| Input | `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
+| Input | `input.simkey`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |
 | Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` |
 

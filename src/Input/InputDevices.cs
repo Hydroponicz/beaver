@@ -134,6 +134,16 @@ public partial class InputDevices : Node
         return sb.ToString().TrimEnd();
     }
 
+    [ConCommand("input.simkey", "Simulate a key press+release (for automated tests): input.simkey <key>")]
+    private static string SimKey(string key)
+    {
+        var code = OS.FindKeycodeFromString(key);
+        if (code == Key.None) return $"Unknown key '{key}'.";
+        Godot.Input.ParseInputEvent(new InputEventKey { Keycode = code, PhysicalKeycode = code, Pressed = true });
+        Godot.Input.ParseInputEvent(new InputEventKey { Keycode = code, PhysicalKeycode = code, Pressed = false });
+        return $"Simulated {key}";
+    }
+
     [ConCommand("input.bindings", "List every binding of every action (all devices)")]
     private static string BindingsCmd()
     {

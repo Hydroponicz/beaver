@@ -6,7 +6,7 @@ using Godot;
 namespace Beaver;
 
 /// <summary>
-/// Developer key binds: run any console command from a key, e.g. bind F5 "give money 1M".
+/// Developer key binds: run any console command from a key, e.g. bind K "give money 1M".
 /// Saved with player settings. Not for gameplay controls (those use the Input Map).
 /// </summary>
 public partial class KeyBinds : Node
@@ -30,7 +30,7 @@ public partial class KeyBinds : Node
     private static Key ParseKey(string name)
     {
         var key = OS.FindKeycodeFromString(name);
-        if (key == Key.None) throw new ConsoleUsageException($"Unknown key '{name}'. Examples: F5, K, Kp1, Home.");
+        if (key == Key.None) throw new ConsoleUsageException($"Unknown key '{name}'. Examples: K, Kp1, Home, F9.");
         return key;
     }
 
@@ -49,6 +49,6 @@ public partial class KeyBinds : Node
 
     [ConCommand("binds", "List key binds")]
     private static string ListBinds() =>
-        Binds.Count == 0 ? "No binds. Example: bind F5 \"give money 1M\""
+        Binds.Count == 0 ? "No binds. Example: bind K \"give money 1M\""
             : string.Join("\n", Binds.Select(b => $"  {OS.GetKeycodeString(b.Key),-8} {b.Value}"));
 }
