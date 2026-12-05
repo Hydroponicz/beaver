@@ -51,7 +51,14 @@ Hits are sent as events (tree id, height, angle, force, tool). Deformation is
 deterministic, so every machine reproduces the same notch. The host decides when a tree falls
 and its fall parameters; everyone else plays the fall.
 
-## Console commands (planned)
-`tree.spawn <species>`, `tree.reset`, `chop.hitstop <s>`, `chop.depth <m>`,
-`chop.falloff <x>`, `chop.chips <n>`, `chop.showgrid` (debug overlay of the cut grid),
-`tree.fell` (instant fall), `tree.hinge <threshold>`.
+## As built (M1)
+- **Grid:** `TrunkGrid` = 5 cm height bands × 16 sectors, storing the remaining radius per cell (`src/Sim/Trees/`, pure C#).
+- **A hit** is a flat chord cut at (height, angle) with a V profile that widens as it deepens (`chop.notch_height`, `chop.notch_widen`). Bite = `chop.bite` × power ÷ species hardness × quality bonus. One side can cut at most 95% of the radius.
+- **Hit quality:** *Clean* = into your existing notch within `chop.clean_angle`° (×`chop.clean_bonus`); *Back cut* = opposite the notch (×`chop.backcut_bonus`).
+- **Face notch:** the first side cut deeper than `chop.face_depth` × radius. It sets the fall direction.
+- **Fell rule:** the tree falls when the weakest band's remaining cross-section drops below `chop.fell_threshold` (0.58), **or** on hinge release: face notch plus a back cut ≥ `chop.backcut_fell_depth` × radius. Chopping only one side therefore drops the tree **toward you** (you made the notch on your side). That is the light skill lesson.
+- **Felling** splits the trunk into a stump and a log at the cut band. The log is a `RigidBody3D` held by a hinge joint that tears at `tree.hinge_break`°.
+- **Bucking:** chopping a log until an interior band is below `chop.buck_threshold` splits it, as long as both halves are ≥ `chop.min_log_bands` bands (30 cm).
+- **Determinism:** all of the above is in the sim, so co-op peers get identical results. The physics of the fall is presentation only.
+- **Not yet:** limbing, logs persisting across save/load (M2), chainsaw (M3), real sounds (current sounds are synthesized placeholders).
+

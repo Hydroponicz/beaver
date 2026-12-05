@@ -23,6 +23,8 @@ public partial class PlayerController : CharacterBody3D
     private static readonly CVar<float> GravityScale = new CVar<float>("player.gravity", 1.6f, "Gravity multiplier (higher = snappier jumps)").WithRange(0f, 10f);
     private static readonly CVar<float> CoyoteTime = new CVar<float>("player.coyote", 0.12f, "Grace time to jump after leaving a ledge (s)").WithRange(0f, 1f);
     private static readonly CVar<float> JumpBuffer = new CVar<float>("player.jump_buffer", 0.12f, "Jump pressed slightly early still counts (s)").WithRange(0f, 1f);
+    private static readonly CVar<float> PushForce = new CVar<float>("player.push_force", 2000f, "Force (N) the player pushes physics objects with, e.g. logs. 0 = off").WithRange(0f, 100000f);
+    private static readonly CVar<float> PushMaxSpeed = new CVar<float>("player.push_max_speed", 1.4f, "Pushed objects won't be shoved faster than this (m/s)").WithRange(0f, 50f);
     private static readonly CVar<float> NoclipSpeed = new CVar<float>("player.noclip_speed", 15f, "Noclip fly speed (m/s)").WithRange(1f, 500f);
 
     private float _gravity;
@@ -32,6 +34,16 @@ public partial class PlayerController : CharacterBody3D
     private CollisionShape3D _collider = null!;
 
     public CameraRig Rig { get; private set; } = null!;
+    public Beaver.Tools.AxeTool Axe { get; private set; } = null!;
+
+    /// <summary>Set by tools while in use: the body turns to face where the camera looks.</summary>
+    public bool FaceCamera { get; set; }
+
+    /// <summary>Movement speed multiplier (tools slow you while swinging).</summary>
+    public float SpeedMultiplier { get; set; } = 1f;
+
+    /// <summary>Roughly chest height: origin for tool reach checks.</summary>
+    public Vector3 Chest => GlobalPosition + Vector3.Up * 1.2f;
     public bool Noclip { get; private set; }
     public Vector3 SpawnPoint { get; set; }
 
@@ -52,6 +64,12 @@ public partial class PlayerController : CharacterBody3D
         var nose = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.2f, 0.12f, 0.25f) }, Position = new Vector3(0, 0.65f, -0.35f) };
         nose.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("2E2E33") };
         _body.AddChild(nose);
+
+        CollisionLayer = Beaver.Core.Layers.Player;
+        CollisionMask = Beaver.Core.Layers.World | Beaver.Core.Layers.Trees;
+
+        Axe = new Beaver.Tools.AxeTool { Name = "Axe" };
+        AddChild(Axe);
 
         Rig = new CameraRig { Name = "CameraRig" };
         Rig.Init(this, GetRid());
@@ -110,7 +128,7 @@ public partial class PlayerController : CharacterBody3D
         }
 
         bool sprinting = !blocked && Godot.Input.IsActionPressed(Actions.Sprint);
-        float speed = sprinting ? SprintSpeed.Value : WalkSpeed.Value;
+        float speed = (sprinting ? SprintSpeed.Value : WalkSpeed.Value) * SpeedMultiplier;
 
         // Timers for forgiving jumps.
         _coyoteTimer = IsOnFloor() ? CoyoteTime.Value : _coyoteTimer - dt;
@@ -133,10 +151,11 @@ public partial class PlayerController : CharacterBody3D
         v.Z = horizontal.Z;
         Velocity = v;
         MoveAndSlide();
+        PushBodies(wish, dt);
 
         // Body faces movement in third person; faces the camera in first person.
         float targetYaw = Rotation.Y;
-        if (Rig.IsFirstPerson) targetYaw = Rig.Yaw;
+        if (Rig.IsFirstPerson || FaceCamera) targetYaw = Rig.Yaw;
         else if (wish.LengthSquared() > 0.01f) targetYaw = Mathf.Atan2(-wish.X, -wish.Z);
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, targetYaw, 1f - Mathf.Exp(-TurnSpeed.Value * dt)), 0);
 
@@ -202,5 +221,31 @@ public partial class PlayerController : CharacterBody3D
     {
         Require().Rig.ToggleView();
         return CameraRig.FirstPerson.Value ? "First person" : "Third person";
+    }
+
+    /// <summary>
+    /// CharacterBody3D doesn't push rigid bodies by itself. Walking into a log applies a steady force
+    /// at the contact point, so round logs roll away and heavy ones move slowly. Presentation-side
+    /// physics only (logs aren't sim state yet).
+    /// </summary>
+    private void PushBodies(Vector3 wish, float dt)
+    {
+        if (PushForce.Value <= 0f || wish.LengthSquared() < 0.01f) return;
+        for (int i = 0; i < GetSlideCollisionCount(); i++)
+        {
+            var col = GetSlideCollision(i);
+            if (col.GetCollider() is not RigidBody3D body || body.Freeze) continue;
+            Vector3 normal = col.GetNormal();
+            if (normal.Y > 0.7f) continue; // standing on it, not pushing it
+
+            Vector3 dir = new Vector3(-normal.X, 0, -normal.Z);
+            if (dir.LengthSquared() < 0.0001f) continue;
+            dir = dir.Normalized();
+            if (dir.Dot(wish.Normalized()) < 0.3f) continue; // only when walking into it
+            if (body.LinearVelocity.Dot(dir) > PushMaxSpeed.Value) continue;
+
+            body.Sleeping = false;
+            body.ApplyImpulse(dir * PushForce.Value * dt, col.GetPosition() - body.GlobalPosition);
+        }
     }
 }

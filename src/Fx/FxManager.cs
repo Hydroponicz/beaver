@@ -1,0 +1,295 @@
+using System.Collections.Generic;
+using Beaver.Core;
+using Beaver.Debugging;
+using Beaver.Sim.Trees;
+using Godot;
+
+namespace Beaver.Fx;
+
+/// <summary>
+/// Pooled visual + audio effects: wood chips, bark flakes, physical chunks, dust, leaves and
+/// 3D sounds. Pools are created once; nothing allocates per hit except optional chunks.
+/// </summary>
+public partial class FxManager : Node3D
+{
+    public static FxManager? Instance { get; private set; }
+
+    private static readonly CVar<float> ChipAmount = new CVar<float>("fx.chips", 1f, "Wood chip amount multiplier (0 = off)", CVarFlags.Archive).WithRange(0f, 1f);
+    private static readonly CVar<float> ChipSpeed = new CVar<float>("fx.chip_speed", 1f, "Wood chip launch speed multiplier").WithRange(0f, 5f);
+    private static readonly CVar<int> MaxChunks = new CVar<int>("fx.max_chunks", 16, "Max physical wood chunks alive at once", CVarFlags.Archive).WithRange(0, 200);
+    private static readonly CVar<float> ChunkLife = new CVar<float>("fx.chunk_life", 6f, "Seconds a wood chunk stays").WithRange(0.5f, 120f);
+    private static readonly CVar<float> Volume = new CVar<float>("audio.volume", 0.8f, "Master volume (0-1)", CVarFlags.Archive).WithRange(0f, 1f);
+    private static readonly CVar<bool> Mute = new CVar<bool>("audio.mute", false, "Mute all sound (volume is kept)", CVarFlags.Archive);
+    private static readonly CVar<float> ChopPitchVariance = new CVar<float>("audio.chop_pitch_var", 0.08f, "Random pitch variation on chop sounds").WithRange(0f, 0.5f);
+
+    private const int ChipPoolSize = 12;
+    private const int DustPoolSize = 6;
+    private const int LeafPoolSize = 4;
+    private const int AudioPoolSize = 16;
+
+    private readonly List<GpuParticles3D> _chips = new();
+    private readonly List<GpuParticles3D> _bark = new();
+    private readonly List<GpuParticles3D> _dust = new();
+    private readonly List<GpuParticles3D> _leaves = new();
+    private readonly List<AudioStreamPlayer3D> _audio = new();
+    private readonly Queue<RigidBody3D> _chunks = new();
+    private int _chipIndex, _dustIndex, _leafIndex, _audioIndex;
+
+    public override void _EnterTree() => Instance = this;
+    public override void _ExitTree() { if (Instance == this) Instance = null; }
+
+    public override void _Ready()
+    {
+        var chipMesh = new BoxMesh { Size = new Vector3(0.07f, 0.016f, 0.045f), Material = VertexColored() };
+        var barkMesh = new BoxMesh { Size = new Vector3(0.05f, 0.012f, 0.04f), Material = VertexColored() };
+        var leafMesh = new BoxMesh { Size = new Vector3(0.11f, 0.008f, 0.07f), Material = VertexColored() };
+        var dustMesh = new QuadMesh { Size = Vector2.One, Material = DustMaterial() };
+
+        for (int i = 0; i < ChipPoolSize; i++)
+        {
+            _chips.Add(MakeEmitter(chipMesh, 26, 6f, velocity: (2.5f, 6.5f), spread: 38f, gravity: 9.8f, collide: true));
+            _bark.Add(MakeEmitter(barkMesh, 10, 5f, velocity: (1.5f, 4f), spread: 55f, gravity: 9.8f, collide: true));
+        }
+        for (int i = 0; i < DustPoolSize; i++)
+        {
+            var dust = MakeEmitter(dustMesh, 28, 2.2f, velocity: (0.4f, 1.8f), spread: 180f, gravity: -0.3f, collide: false);
+            var pm = (ParticleProcessMaterial)dust.ProcessMaterial;
+            pm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box;
+            pm.DampingMin = 1.5f; pm.DampingMax = 3f;
+            pm.ScaleMin = 0.8f; pm.ScaleMax = 2.2f;
+            pm.AngularVelocityMin = 0; pm.AngularVelocityMax = 0;
+            var ramp = new Gradient();
+            ramp.SetColor(0, new Color(1, 1, 1, 0.55f));
+            ramp.SetColor(1, new Color(1, 1, 1, 0f));
+            pm.ColorRamp = new GradientTexture1D { Gradient = ramp };
+            var curve = new Curve();
+            curve.AddPoint(new Vector2(0, 0.4f));
+            curve.AddPoint(new Vector2(1, 1f));
+            pm.ScaleCurve = new CurveTexture { Curve = curve };
+            _dust.Add(dust);
+        }
+        for (int i = 0; i < LeafPoolSize; i++)
+        {
+            var leaves = MakeEmitter(leafMesh, 60, 4f, velocity: (1f, 4.5f), spread: 180f, gravity: 2.2f, collide: true);
+            var pm = (ParticleProcessMaterial)leaves.ProcessMaterial;
+            pm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere;
+            pm.DampingMin = 1f; pm.DampingMax = 2.5f;
+            pm.HueVariationMin = -0.04f; pm.HueVariationMax = 0.04f;
+            _leaves.Add(leaves);
+        }
+        for (int i = 0; i < AudioPoolSize; i++)
+        {
+            var player = new AudioStreamPlayer3D { UnitSize = 6f, MaxDistance = 90f, AttenuationFilterCutoffHz = 9000f };
+            AddChild(player);
+            _audio.Add(player);
+        }
+
+        ApplyVolume();
+        Volume.Changed += ApplyVolume;
+        Mute.Changed += ApplyVolume;
+        if (Mute.Value) Log.Warn("Sound is muted (audio.mute 1). Type 'mute' to turn it back on.");
+    }
+
+    private static void ApplyVolume()
+    {
+        AudioServer.SetBusMute(0, Mute.Value || Volume.Value <= 0f);
+        AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(Volume.Value, 0.0001f)));
+    }
+
+    private static StandardMaterial3D VertexColored() => new() { VertexColorUseAsAlbedo = true, Roughness = 1f };
+
+    private static StandardMaterial3D DustMaterial() => new()
+    {
+        VertexColorUseAsAlbedo = true,
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        AlbedoTexture = SoftCircle(),
+    };
+
+    private static ImageTexture SoftCircle()
+    {
+        const int size = 32;
+        var img = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = new Vector2(x - size / 2f + 0.5f, y - size / 2f + 0.5f).Length() / (size / 2f);
+                img.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp(1f - d, 0, 1) * Mathf.Clamp(1f - d, 0, 1)));
+            }
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    private GpuParticles3D MakeEmitter(Mesh mesh, int amount, float lifetime, (float min, float max) velocity, float spread, float gravity, bool collide)
+    {
+        var pm = new ParticleProcessMaterial
+        {
+            Direction = new Vector3(0, 0, -1),
+            Spread = spread,
+            InitialVelocityMin = velocity.min,
+            InitialVelocityMax = velocity.max,
+            Gravity = new Vector3(0, -gravity, 0),
+            AngularVelocityMin = -900f,
+            AngularVelocityMax = 900f,
+            ScaleMin = 0.6f,
+            ScaleMax = 1.5f,
+            DampingMin = 0.3f,
+            DampingMax = 1.2f,
+        };
+        if (collide)
+        {
+            pm.CollisionMode = ParticleProcessMaterial.CollisionModeEnum.Rigid;
+            pm.CollisionFriction = 0.9f;
+            pm.CollisionBounce = 0.15f;
+        }
+        var p = new GpuParticles3D
+        {
+            Amount = amount,
+            Lifetime = lifetime,
+            OneShot = true,
+            Explosiveness = 0.95f,
+            Emitting = false,
+            ProcessMaterial = pm,
+            DrawPass1 = mesh,
+            LocalCoords = false,
+            CollisionBaseSize = 0.02f,
+            VisibilityAabb = new Aabb(new Vector3(-10, -10, -10), new Vector3(20, 20, 20)),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(p);
+        return p;
+    }
+
+    private static void Fire(GpuParticles3D p, Vector3 position, Vector3 direction, float ratio)
+    {
+        p.GlobalPosition = position;
+        if (direction.LengthSquared() > 1e-4f)
+        {
+            var up = Mathf.Abs(direction.Normalized().Dot(Vector3.Up)) > 0.95f ? Vector3.Forward : Vector3.Up;
+            p.LookAt(position + direction, up);
+        }
+        p.AmountRatio = Mathf.Clamp(ratio, 0.01f, 1f);
+        p.Restart();
+    }
+
+    // ------------------------------------------------------------------ public effects
+
+    /// <summary>Wood chips + bark flakes flying out of a hit along the surface normal.</summary>
+    public void Chips(Vector3 point, Vector3 normal, Color wood, Color bark, float strength)
+    {
+        if (ChipAmount.Value <= 0) return;
+        using var _ = Profiler.Measure("Fx.Chips");
+        var dir = (normal + Vector3.Up * 0.45f).Normalized();
+        var chips = _chips[_chipIndex];
+        var flakes = _bark[_chipIndex];
+        _chipIndex = (_chipIndex + 1) % ChipPoolSize;
+
+        var pm = (ParticleProcessMaterial)chips.ProcessMaterial;
+        pm.Color = wood;
+        pm.InitialVelocityMin = 2.5f * ChipSpeed.Value * strength;
+        pm.InitialVelocityMax = 6.5f * ChipSpeed.Value * strength;
+        Fire(chips, point + normal * 0.03f, dir, ChipAmount.Value * Mathf.Min(1f, 0.55f + 0.35f * strength));
+        ((ParticleProcessMaterial)flakes.ProcessMaterial).Color = bark;
+        Fire(flakes, point + normal * 0.03f, dir, ChipAmount.Value * 0.8f);
+    }
+
+    /// <summary>A real physics chunk of wood (for clean/back-cut hits). Capped and short-lived.</summary>
+    public void Chunk(Vector3 point, Vector3 normal, Color wood)
+    {
+        if (MaxChunks.Value <= 0) return;
+        while (_chunks.Count >= MaxChunks.Value)
+        {
+            var old = _chunks.Dequeue();
+            if (IsInstanceValid(old)) old.QueueFree();
+        }
+        var size = new Vector3(0.12f, 0.035f, 0.07f) * (float)GD.RandRange(0.8, 1.3);
+        var body = new RigidBody3D
+        {
+            Mass = 0.15f,
+            CollisionLayer = Layers.Debris,
+            CollisionMask = Layers.World | Layers.Trees,
+            PhysicsMaterialOverride = new PhysicsMaterial { Friction = 0.9f, Bounce = 0.2f },
+        };
+        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
+        var mat = new StandardMaterial3D { AlbedoColor = wood, Roughness = 1f };
+        body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = mat });
+        AddChild(body);
+        body.GlobalPosition = point + normal * 0.08f;
+        body.Rotation = new Vector3((float)GD.RandRange(-3, 3), (float)GD.RandRange(-3, 3), (float)GD.RandRange(-3, 3));
+        body.LinearVelocity = (normal + Vector3.Up * 0.6f).Normalized() * (float)GD.RandRange(2.5, 4.5) + new Vector3((float)GD.RandRange(-0.6, 0.6), 0, (float)GD.RandRange(-0.6, 0.6));
+        body.AngularVelocity = new Vector3((float)GD.RandRange(-15, 15), (float)GD.RandRange(-15, 15), (float)GD.RandRange(-15, 15));
+        _chunks.Enqueue(body);
+
+        var tween = body.CreateTween();
+        tween.TweenInterval(ChunkLife.Value);
+        tween.TweenProperty(body, "scale", Vector3.One * 0.01f, 0.4f);
+        tween.TweenCallback(Callable.From(body.QueueFree));
+    }
+
+    /// <summary>Dust cloud. <paramref name="halfLength"/> spreads it along a felled log.</summary>
+    public void Dust(Vector3 point, float halfLength, float strength)
+    {
+        var dust = _dust[_dustIndex];
+        _dustIndex = (_dustIndex + 1) % DustPoolSize;
+        var pm = (ParticleProcessMaterial)dust.ProcessMaterial;
+        pm.EmissionBoxExtents = new Vector3(Mathf.Max(0.3f, halfLength), 0.1f, Mathf.Max(0.3f, halfLength));
+        pm.Color = new Color("B8A584");
+        Fire(dust, point + Vector3.Up * 0.2f, Vector3.Up, Mathf.Clamp(0.35f + strength * 0.65f, 0.1f, 1f));
+    }
+
+    public void Leaves(Vector3 center, float radius, Color color)
+    {
+        var leaves = _leaves[_leafIndex];
+        _leafIndex = (_leafIndex + 1) % LeafPoolSize;
+        var pm = (ParticleProcessMaterial)leaves.ProcessMaterial;
+        pm.EmissionSphereRadius = Mathf.Max(0.5f, radius);
+        pm.Color = color;
+        Fire(leaves, center, Vector3.Up, 1f);
+    }
+
+    // ------------------------------------------------------------------ audio
+
+    public void Play(AudioStream stream, Vector3 position, float volumeDb = 0f, float pitch = 1f)
+    {
+        var player = _audio[_audioIndex];
+        _audioIndex = (_audioIndex + 1) % AudioPoolSize;
+        player.Stream = stream;
+        player.GlobalPosition = position;
+        player.VolumeDb = volumeDb;
+        player.PitchScale = pitch;
+        player.Play();
+    }
+
+    private static float RandomPitch(float center) =>
+        center * (1f + (float)GD.RandRange(-ChopPitchVariance.Value, ChopPitchVariance.Value));
+
+    public void ChopSound(Vector3 position, HitQuality quality)
+    {
+        float pitch = quality switch { HitQuality.Clean => 1.08f, HitQuality.BackCut => 0.94f, _ => 1f };
+        Play(SynthSounds.Chop, position, quality == HitQuality.Normal ? -2f : 0f, RandomPitch(pitch));
+    }
+
+    public void Whoosh(Vector3 position) => Play(SynthSounds.Whoosh, position, -8f, RandomPitch(1f));
+    public void Crack(Vector3 position) => Play(SynthSounds.Crack, position, -1f, RandomPitch(1f));
+
+    public void FellSounds(Vector3 position)
+    {
+        Play(SynthSounds.Crack, position, 0f, 0.8f);
+        Play(SynthSounds.Creak, position, -3f, RandomPitch(1f));
+    }
+
+    public void Thud(Vector3 position, float strength) =>
+        Play(SynthSounds.Thud, position, Mathf.LinearToDb(Mathf.Clamp(strength, 0.1f, 1.5f)), RandomPitch(1f - 0.1f * strength));
+
+    [ConCommand("fx.test", "Play chop effects in front of the player")]
+    private static string Test()
+    {
+        var p = Beaver.Player.PlayerController.Local;
+        if (p == null || Instance == null) return "No player/fx.";
+        var pos = p.GlobalPosition + (-p.Rig.YawBasis.Z) * 1.5f + Vector3.Up;
+        Instance.Chips(pos, -(-p.Rig.YawBasis.Z), new Color("EBC98F"), new Color("5A4030"), 1.3f);
+        Instance.Chunk(pos, Vector3.Up, new Color("EBC98F"));
+        Instance.ChopSound(pos, HitQuality.Clean);
+        return "fx!";
+    }
+}

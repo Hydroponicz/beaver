@@ -43,6 +43,12 @@ src/Input/       Godot           Actions, InputSetup (default bindings), InputDe
 src/Debug/       Godot           Console UI, perf overlay, engine/game console commands
 src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person)
 src/World/       Godot           TestWorld (placeholder map built in code)
+src/Trees/       Godot           TrunkMeshBuilder, CrownBuilder, TreeView (standing), TreePiece (falling log), TreeManager
+src/Tools/       Godot           AxeTool (swing state machine), ChopTargeting (raycast + aim assist)
+src/Fx/          Godot           FxManager (pooled particles/audio), SynthSounds (placeholder audio)
+src/UI/          Godot           Hud (reticle, prompts, flashes)
+src/Sim/Trees/   PURE C#         TrunkGrid, TreeData, species db, ChopRules cvars, tree commands/events
+data/            JSON            trees.json (species). Needs an export include filter before shipping.
 tests/Beaver.Tests               xUnit tests for the PURE folders (has .gdignore)
 docs/                            Design docs
 ```

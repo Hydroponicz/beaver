@@ -90,6 +90,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - 2026-12-05 — M0 foundation built: sim/display split, debug console, input (KB/M + all gamepads), saves, overlay, 3rd-person controller.
 - 2026-12-05 — M0 KB/M playtest passed: sensitivity, walk speed, jump and camera feel approved. Producer dev PC: RTX 3060 + i5-11400 (120 fps cap). Controller pass pending.
 - 2026-12-05 — Chopping inspired by the feel of survival games like The Forest, with deeper chipping and notching. Our own implementation and art.
+- 2026-12-05 — M1 built: cut-grid notching, Clean/Back-cut hit bonuses, face notch steers the fall, hinge-release felling, physics falls with a tearing hinge, bucking logs, chips/chunks/dust/leaves, hit-stop, shake, FOV kick, rumble. Placeholder synthesized sounds. Logs not saved until M2.
 
 ## Open questions
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Beaver.Sim.Trees;
 
 namespace Beaver.Sim;
 
@@ -19,6 +20,9 @@ public sealed class GameState
 
     /// <summary>Stockpiled resources by id (e.g. "wood", "logs", "lumber").</summary>
     public Dictionary<string, double> Resources { get; set; } = new();
+
+    public List<TreeData> Trees { get; set; } = new();
+    public int NextTreeId { get; set; } = 1;
 
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;
 }

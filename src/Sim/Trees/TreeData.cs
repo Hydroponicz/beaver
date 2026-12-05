@@ -1,0 +1,60 @@
+using System.Collections.Generic;
+
+namespace Beaver.Sim.Trees;
+
+public enum TreeState { Standing, Felled }
+
+/// <summary>A contiguous run of trunk bands [Start, End) that forms one physical piece.</summary>
+public sealed class TrunkSpan
+{
+    public int Start { get; set; }
+    public int End { get; set; }
+    public bool IsStump { get; set; }
+
+    public TrunkSpan() { }
+    public TrunkSpan(int start, int end, bool isStump = false) { Start = start; End = end; IsStump = isStump; }
+    public bool Contains(int band) => band >= Start && band < End;
+    public int Length => End - Start;
+}
+
+/// <summary>Simulation state of one tree.</summary>
+public sealed class TreeData
+{
+    public int Id { get; set; }
+    public string Species { get; set; } = "pine";
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Z { get; set; }
+    public float Yaw { get; set; }
+    public float Height { get; set; }
+    public float BaseRadius { get; set; }
+    public int Seed { get; set; }
+    public TreeState State { get; set; }
+    public int Hits { get; set; }
+
+    /// <summary>Angle (tree-local) of the first real notch: the tree falls toward it.</summary>
+    public float? FaceAngle { get; set; }
+    public float FallAngle { get; set; }
+    public int FellBand { get; set; } = -1;
+
+    /// <summary>Cut grid. Null until the first hit (keeps big forests cheap to store).</summary>
+    public TrunkGrid? Grid { get; set; }
+
+    /// <summary>Physical pieces. A standing tree is one span; felling makes a stump + log; bucking splits logs.</summary>
+    public List<TrunkSpan> Pieces { get; set; } = new();
+
+    public TreeSpecies SpeciesDef => TreeSpeciesDb.Get(Species);
+
+    public TrunkGrid EnsureGrid() =>
+        Grid ??= new TrunkGrid(Height, BaseRadius, BaseRadius * SpeciesDef.TopRadiusFactor);
+
+    /// <summary>The grid if cut, else a pristine one (not stored). For rendering.</summary>
+    public TrunkGrid GridOrPristine() =>
+        Grid ?? new TrunkGrid(Height, BaseRadius, BaseRadius * SpeciesDef.TopRadiusFactor);
+
+    public TrunkSpan? PieceAt(int band)
+    {
+        foreach (var p in Pieces) if (p.Contains(band)) return p;
+        return null;
+    }
+}
