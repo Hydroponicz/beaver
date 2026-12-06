@@ -15,12 +15,13 @@ public static class NumberFormat
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    /// <summary>Money for display: "$33.62" below a thousand (cents truncated), then "$1.23K" style.</summary>
+    /// <summary>Money for display: "$33.62", "$1,234.56" below ten thousand (cents truncated), then "$12.3K" style.</summary>
     public static string Money(double value)
     {
         string sign = value < 0 ? "-" : "";
         double abs = Math.Abs(value);
-        if (abs < 1000) return sign + "$" + (Math.Floor(abs * 100 + 1e-9) / 100).ToString("0.00", Inv);
+        // Exact (with a thousands separator) up to $9,999.99, so early prices read "$1,200.00", not "$1.20K".
+        if (abs < 10000) return sign + "$" + (Math.Floor(abs * 100 + 1e-9) / 100).ToString("#,0.00", Inv);
         return sign + "$" + Format(abs);
     }
 

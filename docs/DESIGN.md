@@ -27,7 +27,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 | Tier | Player does by hand | Becomes automated by |
 |---|---|---|
 | 1. Axe | Fell, limb, buck small trees | Hired choppers |
-| 2. Chainsaw | Fell bigger trees faster | Chainsaw crews |
+| 2. Chainsaw | Fell and buck faster, strip branches by walking along the log | Chainsaw crews |
 | 3. Skidding/forwarding | Drive forwarder/skidder | NPC drivers |
 | 4. Cable yarding | Operate yarder on slopes | NPC operators |
 | 5. Harvester | Operate cut-to-length harvester | NPC operators |
@@ -68,7 +68,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 | M0 | Foundation: project, input, debug console, events, save skeleton, sim/display split | Console + device switching work |
 | M1 | The Chop: one procedural tree, notching, chips, felling | Is chopping one tree fun for 2 minutes? |
 | M2 | Core loop: forest, wood, selling, axe upgrades | Fun for 15 minutes? |
-| M3 | Chainsaw + data-driven upgrades | Feels like a power spike? |
+| M3 | Chainsaw (auto-limbing), Foreman's Office orders, skill tree | Feels like a power spike? Short goals keep you going? |
 | M4 | First automation: hired choppers, wages | Automation feels rewarding, not like losing the fun |
 | M5 | Vehicles: skidder/forwarder, trucking, NPC drivers, roads | Driving fun; NPCs remove the chore |
 | M6 | Sawmill + first factory (idle layer) | |
@@ -141,7 +141,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - ~~Open: a log that slides down a steep slope by itself can still be ridden.~~ Decided below: riding removed.
 - 2026-12-06 — Producer playtest: notching striped the bark up the whole trunk (fixed: a mesh merge bug since M1).
 - 2026-12-06 — **Reading weight and value (producer request).** Players must be able to judge a tree or log at a glance.
-  - **Timber card** next to the crosshair when you look at a tree/log (within 9 m), aim the axe at it, or drag it: species, length, diameter, weight with a meter, a weight class and value. Classes come from the live drag settings, so they stay true when pull strength changes (upgrades): **Light** (barely slows you, ≤ 360 kg), **Heavy** (drags at x% walking speed), **Too heavy** (won't move on flat ground at your current pull, ~1.5 t: buck it). The meter's tick marks are the class lines. Values: standing trees show what they yield limbed; logs show the price now and limbed.
+  - **Timber card** next to the crosshair when you look at a tree/log (within 9 m), aim the axe at it, or drag it: species, length, diameter, weight with a meter, a weight class and value. Classes come from the live drag settings, so they stay true when pull strength changes (upgrades): **Light** (barely slows you and you can still sprint, ≤ ~170 kg at base pull), **Heavy** (drags at x% walking speed), **Too heavy** (won't move on flat ground at your current pull, ~1.5 t: buck it). The meter's tick marks are the class lines. Values: standing trees show what they yield limbed; logs show the price now and limbed.
   - **Bucking preview:** with the axe on a log, the card shows the two pieces' length and weight, colored by class, and a painted ring marks where it would split (the deepest existing cut once you have started one). This turns "too heavy" into a clear next step.
   - Physical size: trees already scale with distance (×0.85 near camp to ×1.9 far out), and weight grows with the cube of size (a ×1.9 tree weighs ~7×). Claude advised against making big trees disproportionately thick for now: shared forest meshes must match the full tree exactly when you start chopping, so a different crown shape would visibly pop on the first hit unless branch generation is reworked. Revisit if trees still read wrong after the card.
 - 2026-12-06 — **No log riding; moving logs knock you over (producer request).** Riding a sliding log felt like being shoved down the mountain or riding a broomstick, not fun.
@@ -180,7 +180,74 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Every roped log is knockdown-safe (`player.knock_rope_safe`), with the same grace after letting go.
 - 2026-12-06 — **Buried branches.** Producer saw birch limbs stuck in the ground. The old rule only ran once when a tree settled and only looked at branch direction, so on slopes (and after rolling or dragging) 8 of 26 test branches stayed buried. Now every branch is checked against the terrain a few times a second and snaps off once it pokes into the ground: 0 buried in the same test.
 
+- 2026-12-06 — **Plan agreed: finish M2 before M3.** Producer chose to close M2 first (saving + pause menu, then a 15-minute playtest from a fresh world). For M3: the **chainsaw starts at $2,000** at the Tool Shed, and there is **no fuel or chain wear** (no chores). Proposed, still to confirm when M3 starts: the chainsaw cuts continuously with the same notching grid, two tool slots (axe stays best for limbing), bar length and engine power upgrade tracks, bigger old trees deeper in the forest.
+- 2026-12-06 — **M2 part 4: saving and pause menu (built).**
+  - Your world (money, upgrades, trees, logs where they lie, where you stand and face) is **saved automatically**: every 2 minutes, after buying an upgrade, and whenever you quit (window close, pause menu, console). It **loads at launch**. One world slot for now; the previous save is kept as a .bak.
+  - **Pause menu** (Esc / Start): Resume, Settings (mouse/controller look, FOV, camera shake, invert Y, first person, hints, autosave), Save now, New world (asks first, backs the old world up to `world-previous`, shows the hints again), Save & quit. It pauses the game in single player; in co-op it will only open the menu.
+  - Respawn still goes to camp, so a save that leaves you stuck can't trap you.
+  - Next: producer plays 15 minutes from a fresh world (pause menu → New world) and reports where it gets boring. That's the M2 check.
+
+- 2026-12-06 — **Notices, challenges, XP, drag camera (built).** Producer asked for all four; the skill tree is left to Claude's timing.
+  - **Upgrade notices:** when your money first crosses the price of an upgrade's next level, a notice slides in at the right edge ("Stronger Rope ($120): buy it at the Tool Shed next to the log yard"). Once per level per session, not while you're at the shed. Producer: it must not stay forever, so it **stays 30 s and fades out** (real time, so slow motion or hit-stop can't stretch it); a newer upgrade notice replaces the old one. Challenge/level notices stay ~6 s. The same slide-in notices show finished challenges and level ups (`ui.toasts`).
+  - **Challenges:** data-driven ladders in `data/challenges.json` (fell, limb, sell, buck, directed fells, branches, money earned, upgrades bought). One challenge per stat is active at a time, 3 shown under the money with progress bars. Progress counts from when a challenge appears. Rewards: XP plus a little money (kept small next to log income so selling stays the main way to earn). Team-wide, like the wallet; world actions (branches snapping off under a log) don't count as cuts. Counted in the sim on every event, so it is saved and co-op ready.
+  - **XP and levels:** level 2 at 100 XP, each level needs 50 more. A starter session (first tree, limb, sell, first upgrade) reaches level 2.
+  - **Skill tree, Claude's recommendation: build it right after the chainsaw (early M3 → end of M3), not now.** Skills need something to change: with only the axe and rope, most skills would be more of the same stat as the upgrades. With the chainsaw there are real choices (axe vs saw, felling precision, hauling, money). Levels earned before then still count: each level will give a skill point when the tree arrives. Note for later: keep skills about *how* you play (aim assist on the notch, faster limbing streaks, rope tricks) more than raw +% that overlap the shop.
+  - **Drag camera:** while you drag, the third-person camera pulls back, rises and tilts down just enough that every roped log (both ends and the middle) fits on screen, then eases back when you let go. It solves the smallest pull-back each frame (up to 16 m, `cam.drag_*`). Logs in front of you need none; logs trailing behind need the most.
+
+- 2026-12-06 — **Balance change next to the money.** Producer: a sale should also show at the balance, in case you miss the floating number. The last change shows left of the balance (green +$ for sales and rewards, red −$ for spending), adds up while changes keep coming ("+$85.20 (3 logs)"), and fades after 4 s of real time.
+
+- 2026-12-06 — **Heavy logs slow you down much more.** Producer: even heavy logs barely slowed them; more slowdown also makes Stronger Rope worth buying. Cause found: the drag slowdown multiplied the *sprint* speed, so sprinting with a 450 kg log (5.4 m/s) beat walking empty-handed (4.5 m/s). Now:
+  - Sprinting fades out with the load: full sprint up to Light, none from twice that.
+  - Steeper slowdown curve: speed = 1 → 25% at ~1.5 t (the 'too heavy' line), shaped so medium logs already slow you (`drag.slow_curve` 0.6). A 450 kg log: 2.9 m/s (was 5.4 sprinting); 900 kg: 2.0 m/s; 1.5 t: 1.1 m/s.
+  - Stronger Rope multiplies the heavy point, so each level is felt: the same 450 kg log goes 3.2 m/s at level 1 and 3.7 m/s walking / 6.2 m/s sprinting at level 4.
+  - Light now means "at least 80% speed" (`drag.light_speed`): ~170 kg at base pull, more with the rope.
+
+- 2026-12-06 — **M3 starts: the chainsaw at $1,200, and the Foreman's Office next.** Producer got bored around $174 after a few rope upgrades. Claude's read: no new verbs after the first purchases, the next goal far away and invisible, every log worth about the same, and walking back and forth getting longer. Decisions (they replace the $2,000 price and the proposals in the 2026-12-05 "finish M2 first" entry):
+  - **One chainsaw, $1,200** at the Tool Shed. No old/pro tiers. Still no fuel or chain wear. Shown in the shop from the start (in red until you can afford it) so it works as the next goal.
+  - **Its job is automating the chore, not big trees.** Hold the button next to a felled log and it strips every branch within ~1.9 m, so limbing becomes "walk along the log". On lying logs it limbs first and only saws the trunk once no branch is in reach (real practice: limb, then buck), and only after you hold the aim on one spot for a moment, so walking along a log doesn't score it. It also fells and bucks: a thin kerf at ~0.1 m/s, about 2–3 s for a 45 cm pine against ~20 s of axe swings. No rare big old trees for now.
+  - **One upgrade track for it, Sharper Chain** (1.3× / 1.7× / 2.2× cut speed, $300 / $800 / $1,900). It shows as Locked ("Needs the Chainsaw") until you own the saw; "you can afford" notices skip locked upgrades.
+  - **Tool switching:** Q / mouse wheel / Triangle-Y swaps axe ↔ chainsaw; buying the saw puts it in your hands and shows a hint. The axe stays (some players will like it; the skill tree can give it a reason later).
+  - **No placeable log deck:** producer, it goes against later hauling with log trucks and building roads. The long walk is a problem trucks (M5) solve, not a building.
+  - **Next: orders at a Foreman's Office** (a new building near the yard and shed). Orders like "the mill wants 3 birch logs over 4 m: +$120" give short goals and make logs differ (species, length, limbed). Data-driven, run in the sim, controller-first board UI.
+  - Money now shows exact up to $9,999.99 ("$1,200.00", not "$1.20K"); the K/M suffixes start at $10,000.
+
+- 2026-12-06 — **Chainsaw vs axe tuning after the first saw playtest.** Producer: the saw needs to cut about twice as fast to feel worth it, the axe should take a fair bit longer, the axe should no longer swing while you hold the button, and the saw kept sawing into logs while they were trying to limb them.
+  - **Chainsaw 2× faster:** `saw.rate` 0.1 → 0.2 m/s. A 46 cm pine falls in ~1.3 s of sawing.
+  - **Axe slower:** base chop power 1 → 0.5 (`axe.power`), so the same small pine takes ~12 hits instead of 6. Sharper Edge levels still multiply on top, so the axe track keeps its value. Claude's note: this also makes the road to $1,200 longer, and the producer already got bored at $174. Watch the first 15 minutes in the next playtest; if they drag, lower the chainsaw price or make the early Sharper Edge levels cheaper rather than speeding the axe back up.
+  - **One press = one swing.** Holding no longer repeats. A press during a swing is remembered for 0.35 s (`axe.buffer`), so tapping in rhythm chains swings smoothly. `axe.hold_to_swing 1` brings back hold-to-swing for comparison.
+  - **Limbing never cuts the log.** A log that still has branches is only limbed by the trigger, whatever you aim at. The prompt counts what's left ("Strip branches (5 left)", or "Walk along the log: 2 branches left" when none are in reach). Hold Aim (RMB / L2) with the trigger to saw through an unlimbed log anyway. A limbed log gets sawn by the trigger (bucking). Limbing is faster and wider: 2.4 m reach, a branch every 0.07 s, full walking speed.
+
+- 2026-12-06 — **Drag camera pulls back less.** Producer: much too far out, especially with long trees. The camera now keeps only the first 5 m of each roped log in view (from the end nearest you, `cam.drag_frame_length`), at most 7 m of pull-back (was 16), with less tilt. An 11 m pine needs ~2 m of pull-back.
+
+- 2026-12-06 — **Foreman's Office and orders (built).** A log cabin on the other side of the log yard from the tool shed, with an order board out front (Interact). Short goals that make logs differ:
+  - The board offers 3 orders: who wants it, what (species, length range, thickness, limbed), the bonus and XP. You can work on 2 at once. Take one, then **sell fitting logs at the log yard as usual**: each one that fits counts towards your oldest fitting order, and the last one pays the bonus (on top of the normal sale price, roughly +50%) and XP. Logs still sell normally whether or not they fit.
+  - Templates in `data/orders.json` (ranges rolled when an order goes up): Sawmill (long limbed pine), Plywood mill (limbed birch), Pulp mill (any logs, easy), Firewood yard (lots of short logs, offered only once you own the chainsaw, since it's bucking work), Fence builder (2–3.5 m pine posts, level 2), Furniture maker (thick birch, level 2), Cabin builder (long thick pine, level 3).
+  - The board prefers kinds you don't already have. Dropping an order asks twice and puts a new one up. Orders are saved with the world and rolled deterministically from the world seed (co-op ready).
+  - Feedback: your orders show under the challenges with progress bars; the timber card says "Fits your Sawmill order (1/3)" or "Limb it to fit your Sawmill order"; a notice per delivered log and a bigger one when it's done. New challenges: fill 1 / 5 / 15 orders. A hint points at the office after your third sale.
+  - Claude's note: orders are where species, length and limbing start to matter. Later they're the natural hook for the sawmill (M6) and for trucks (M5: bigger orders delivered by truck).
+
+- 2026-12-06 — **Hold Interact to let go of every rope.** Producer: tapping E let go by accident. Letting go of all ropes now needs Interact held for 0.5 s (`drag.release_hold`); the prompt shows "Hold [E] to let go" with a fill bar. A tap on a roped log still unties just that one. The primary button no longer lets go while dragging (another accidental drop).
+
+- 2026-12-06 — **Skill tree (built).** Producer: "work on the skill tree next".
+  - **Points come from levels:** one point per level after the first, counted from total XP, so levels earned before the tree existed count. The level-up notice says "New skill point", and the HUD level line shows unspent points with the key to open the tree.
+  - **Opening it:** K, D-pad up, or "Skills" in the pause menu.
+  - **4 branches, 14 skills,** each changing *how* you play rather than repeating the shop's +%:
+
+    | Branch | Skills |
+    |---|---|
+    | Felling | Clean Strokes (notch hits bite deeper), Steady Aim (stronger aim assist for axe and saw), Feller's Eye (+15 XP per directed fell), Back Cut Master |
+    | Chainsaw (needs the saw) | Long Bar (wider limbing reach), Rip Through (faster limbing), Bucking Pro (faster cuts) |
+    | Hauling | Strong Back, Sure Footing (harder to knock over), Light Feet (sprint with more load), Extra Coil (+1 rope) |
+    | Trade | Foreman's Favourite (bigger order bonuses), Haggler (+10% log price), Third Hand (+1 order at once) |
+
+  - **Structure:** branch skills unlock top to bottom. The last skill of each branch costs 2 points.
+  - **Reset:** costs $100 (asks twice) and gives every point back, so trying a build isn't a trap.
+  - **Co-op:** skills are team-wide like upgrades for now. Per-player skills are an open question for co-op.
+  - **Data:** `data/skills.json` (`effects` multiply or add to named stats); `LearnSkillCommand` / `ResetSkillsCommand` in the sim.
+  - **Claude's note:** at 1 point per level a player has ~3–5 points by the chainsaw. If choices feel too slow, raise `pointsPerLevel` or lower the XP curve rather than making skills cheaper.
+
 ## Open questions
+- Skills per player or per team in co-op (team-wide for now, like upgrades).
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).

@@ -50,9 +50,10 @@ public sealed record ClearTreesCommand : ISimCommand
 
 /// <summary>
 /// One tool hit on a tree. Height/Angle are tree-local (see <see cref="TrunkGrid"/>).
-/// Power scales the bite (1 = basic axe swing).
+/// Power scales the bite (1 = basic axe swing). Saw = a chainsaw pass: a thin kerf instead of a V notch
+/// (the saw sends many small passes per second).
 /// </summary>
-public sealed record ChopCommand(int TreeId, float Height, float Angle, float Power = 1f) : ISimCommand
+public sealed record ChopCommand(int TreeId, float Height, float Angle, float Power = 1f, bool Saw = false) : ISimCommand
 {
     public void Execute(SimContext ctx)
     {
@@ -67,13 +68,15 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
         var quality = ClassifyHit(grid, band, Angle);
         float bonus = quality switch
         {
-            HitQuality.Clean => ChopRules.CleanBonus.Value,
-            HitQuality.BackCut => ChopRules.BackCutBonus.Value,
+            HitQuality.Clean => ChopRules.CleanBonus.Value * (float)SkillDb.Mult(ctx.State, "clean_bonus"),
+            HitQuality.BackCut => ChopRules.BackCutBonus.Value * (float)SkillDb.Mult(ctx.State, "backcut_bonus"),
             _ => 1f,
         };
         float bite = ChopRules.Bite.Value * Power / Math.Max(0.1f, tree.SpeciesDef.Hardness) * bonus;
 
-        float removed = grid.Chop(Height, Angle, bite, ChopRules.NotchHalfHeight.Value, ChopRules.NotchWiden.Value);
+        float removed = Saw
+            ? grid.Chop(Height, Angle, bite, ChopRules.SawKerf.Value, ChopRules.SawWiden.Value)
+            : grid.Chop(Height, Angle, bite, ChopRules.NotchHalfHeight.Value, ChopRules.NotchWiden.Value);
         tree.Hits++;
 
         if (tree.State == TreeState.Standing && tree.FaceAngle == null
@@ -89,7 +92,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
             ? grid.Weakest(0, grid.Bands)
             : piece.IsStump ? grid.Weakest(piece.Start, piece.End) : grid.Weakest(piece.Start + min, piece.End - min);
 
-        ctx.Emit(new TreeHit(TreeId, piece.Start, Height, Angle, removed, quality, fraction, ctx.PlayerId));
+        ctx.Emit(new TreeHit(TreeId, piece.Start, Height, Angle, removed, quality, fraction, ctx.PlayerId, Saw));
 
         if (tree.State == TreeState.Standing)
         {
@@ -202,11 +205,12 @@ public sealed record SellLogCommand(int TreeId, int PieceStart) : ISimCommand
         var tree = ctx.State.Trees.Find(t => t.Id == TreeId);
         var piece = tree?.Pieces.Find(p => p.Start == PieceStart && !p.IsStump);
         if (tree == null || piece == null || tree.State != TreeState.Felled) return;
-        double value = LogPricing.Value(tree, piece);
+        double value = LogPricing.Value(tree, piece, SkillDb.Mult(ctx.State, "log_price"));
         bool limbed = tree.IsLimbed(piece);
+        var info = LogInfo.For(tree, piece);
         tree.Pieces.Remove(piece);
         Economy.AddMoney(ctx, value, "sell_log");
-        ctx.Emit(new LogSold(TreeId, PieceStart, value, limbed, ctx.PlayerId));
+        ctx.Emit(new LogSold(TreeId, PieceStart, value, limbed, ctx.PlayerId, tree.Species, info.Length, info.Diameter));
     }
 }
 

@@ -134,7 +134,12 @@ public sealed class Simulation
         _ctx.PlayerId = -1;
     }
 
-    internal void Emit(SimEvent evt) => _events.Add(evt);
+    internal void Emit(SimEvent evt)
+    {
+        _events.Add(evt);
+        Progression.OnEvent(_ctx, evt); // stats, challenges, XP (may emit more events)
+        Orders.OnEvent(_ctx, evt);      // sold logs count towards taken orders
+    }
 
     /// <summary>Moves all pending events into <paramref name="into"/> and clears the queue.</summary>
     public void DrainEvents(List<SimEvent> into)

@@ -88,7 +88,7 @@ public partial class FellingGuide : Node3D
         if (!Enabled || TreeManager.Instance is not { } trees || PlayerController.Local is not { } player) return;
 
         // Which tree: the one under the crosshair, else the one we've been chopping.
-        var target = player.Axe.Target;
+        var target = player.Tool.Target;
         TreeData? tree = null;
         bool aiming = false;
         if (target is { IsBranch: false } t && trees.Data(t.TreeId) is { State: TreeState.Standing } aimed)

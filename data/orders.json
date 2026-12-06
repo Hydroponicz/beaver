@@ -1,0 +1,49 @@
+// Foreman's Office orders. The board shows "offers" orders; you can work on "maxTaken" at once.
+// Every log sold at the log yard that fits a taken order counts towards it; the last one pays the bonus and XP
+// (on top of what the logs sell for). Ranges [min, max] are rolled when an order goes on the board:
+// count (logs), minLength / maxLength (m, steps of 0.5), minDiameter (m at the butt, steps of 0.05),
+// bonusPerLog ($, rounded), xpPerLog. species "" = any. minLevel: only offered from that level on. weight: how often.
+// requires: an upgrade/tool id that must be owned first (firewood = lots of short logs: chainsaw work).
+// Sizes for reference: pine 9-13 m tall, 40-56 cm thick at the base; birch 7-10 m, 28-40 cm.
+// Tune live: orders.reroll, orders.list, give money / xp.give to reach levels.
+{
+  "offers": 3,
+  "maxTaken": 2,
+  "orders": [
+    {
+      "id": "sawmill_pine", "client": "Sawmill", "species": "pine",
+      "count": [2, 3], "minLength": [4, 6], "limbed": true,
+      "bonusPerLog": [10, 16], "xpPerLog": 10, "minLevel": 1, "weight": 3
+    },
+    {
+      "id": "plywood_birch", "client": "Plywood mill", "species": "birch",
+      "count": [2, 4], "limbed": true,
+      "bonusPerLog": [8, 12], "xpPerLog": 8, "minLevel": 1, "weight": 2
+    },
+    {
+      "id": "pulp_any", "client": "Pulp mill", "species": "",
+      "count": [3, 5],
+      "bonusPerLog": [3, 5], "xpPerLog": 4, "minLevel": 1, "weight": 1.5
+    },
+    {
+      "id": "firewood", "client": "Firewood yard", "species": "",
+      "count": [5, 8], "maxLength": [1.5, 2.5],
+      "bonusPerLog": [5, 8], "xpPerLog": 5, "minLevel": 1, "requires": "chainsaw", "weight": 2
+    },
+    {
+      "id": "fence_posts", "client": "Fence builder", "species": "pine",
+      "count": [3, 5], "minLength": [2, 2.5], "maxLength": [3, 3.5], "limbed": true,
+      "bonusPerLog": [6, 10], "xpPerLog": 7, "minLevel": 2, "weight": 2
+    },
+    {
+      "id": "furniture_birch", "client": "Furniture maker", "species": "birch",
+      "count": [2, 3], "minDiameter": [0.3, 0.35], "minLength": [2, 3], "limbed": true,
+      "bonusPerLog": [15, 25], "xpPerLog": 12, "minLevel": 2, "weight": 2
+    },
+    {
+      "id": "cabin_logs", "client": "Cabin builder", "species": "pine",
+      "count": [1, 2], "minLength": [7, 9], "minDiameter": [0.45, 0.5], "limbed": true,
+      "bonusPerLog": [25, 40], "xpPerLog": 15, "minLevel": 3, "weight": 1.5
+    }
+  ]
+}

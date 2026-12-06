@@ -25,6 +25,21 @@ public class UpgradeTests
     }
 
     [Fact]
+    public void Chain_Needs_The_Chainsaw_First()
+    {
+        var sim = new Simulation();
+        sim.State.Money = 5000;
+        var events = Run(sim, new BuyUpgradeCommand("saw_chain"));
+        Assert.Contains(events, e => e is UpgradeRefused { UpgradeId: "saw_chain" });
+        Assert.Equal(5000, sim.State.Money);
+        Run(sim, new BuyUpgradeCommand("chainsaw"));
+        Assert.True(UpgradeDb.Owns(sim.State, "chainsaw"));
+        Assert.Equal(1, UpgradeDb.Stat(sim.State, "chainsaw"));
+        Assert.Contains(Run(sim, new BuyUpgradeCommand("saw_chain")), e => e is UpgradeChanged { UpgradeId: "saw_chain", Level: 1 });
+        Assert.Contains(Run(sim, new BuyUpgradeCommand("chainsaw")), e => e is UpgradeRefused { Reason: "already owned" });
+    }
+
+    [Fact]
     public void Data_Is_Well_Formed()
     {
         Assert.NotEmpty(UpgradeDb.All);
@@ -32,7 +47,9 @@ public class UpgradeTests
         {
             Assert.False(string.IsNullOrWhiteSpace(u.Name));
             Assert.Equal(u.Costs.Count + 1, u.Values.Count);   // one value per level, incl. level 0
-            Assert.Equal(1, u.Values[0]);                       // level 0 = the stock tool
+            if (u.IsTool) Assert.Equal(new double[] { 0, 1 }, u.Values); // tools: not owned / owned
+            else Assert.Equal(1, u.Values[0]);                   // level 0 = the stock tool
+            if (u.Requires.Length > 0) Assert.NotNull(UpgradeDb.Get(u.Requires));
             for (int i = 1; i < u.Values.Count; i++) Assert.True(u.Values[i] > u.Values[i - 1], $"{u.Id} values rise");
             for (int i = 1; i < u.Costs.Count; i++) Assert.True(u.Costs[i] > u.Costs[i - 1], $"{u.Id} costs rise");
         }

@@ -46,6 +46,15 @@ Same cut grid, but continuous: a thin, smooth kerf that advances while held, wit
 sawdust streams and engine-load audio. It should feel completely different from the
 axe's chunky chipping.
 
+As built (M3, `src/Tools/ChainsawTool.cs`):
+- Hold the button on a trunk: every `saw.interval` (0.08 s) the saw sends a `ChopCommand` with `Saw: true`. The sim cuts a thin kerf (`chop.saw_kerf` 0.035 m, `chop.saw_widen` 0.1) instead of an axe notch. Depth per second = `saw.rate` (0.2 m/s) × Sharper Chain ÷ wood hardness. Slow frames fold the missed passes into one command (up to 4), so the cut speed doesn't depend on frame rate.
+- The aim has to rest on one spot for `saw.settle` (0.25 s) before the chain bites, so sweeping the aim (or walking along a log) doesn't leave cuts everywhere.
+- Felling follows the same rules as the axe: a face cut and then a back cut drops it where you choose; or saw from one side until the weakest cross-section is below `chop.fell_threshold`.
+- **Auto-limbing:** while held, the nearest uncut branch on a lying log within `saw.limb_radius` (2.4 m, measured to where it leaves the trunk, not behind you) is cut every `saw.limb_interval` (0.07 s) with the normal `LimbCommand`. Aiming straight at a branch cuts that one.
+- **Limbing never cuts the log** (`saw.protect_unlimbed`): a lying log with branches left is only limbed by the trigger, never sawn. Hold Aim (Secondary: RMB / L2) as well to saw through it anyway. Once it's limbed, the trigger saws it (bucking). The trunk marker hides while the log is protected.
+- `TreeHit.Saw` tells the presentation layer: fine pale sawdust every other pass, no chop sound or flying chunks, a tiny wobble/impulse. The engine is a synthesized seamless loop whose pitch follows idle / revving / cutting (with a little bog-down jitter).
+- Movement while cutting 60%, while limbing 100%. The player turns to face the camera, as with the axe.
+
 ## Performance
 - Only actively chopped trees (and recently felled logs) are full nodes with dynamic meshes; everything else is MultiMesh.
 - Mesh rebuild is localized to affected rings; trunk meshes stay small (low-poly).

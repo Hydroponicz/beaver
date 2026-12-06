@@ -18,6 +18,8 @@ namespace Beaver.Player;
 public partial class Knockdown : Node
 {
     private static readonly CVar<bool> Enabled = new("player.knockdown", true, "Moving logs knock you over");
+    /// <summary>player.knock_speed with skills (Sure Footing).</summary>
+    private static float HitSpeedNow => HitSpeed.Value * (Game.Instance == null ? 1f : (float)Beaver.Sim.SkillDb.Mult(Game.Instance.Sim.State, "knock_speed"));
     private static readonly CVar<float> HitSpeed = new CVar<float>("player.knock_speed", 4.0f, "A log of player.knock_ref_mass moving toward you faster than this (m/s) knocks you down. Heavier logs need less speed").WithRange(0.1f, 50f);
     private static readonly CVar<float> RefMass = new CVar<float>("player.knock_ref_mass", 400f, "Hit severity = speed × sqrt(mass / this). A 4× heavier log hits as hard at half the speed").WithRange(1f, 100000f);
     private static readonly CVar<float> MaxWeight = new CVar<float>("player.knock_max_weight", 1.6f, "Cap on how much a heavy log's mass multiplies its hit (1.6 = a 1 t+ log knocks you down at 4.0/1.6 = 2.5 m/s)").WithRange(1f, 10f);
@@ -123,7 +125,7 @@ public partial class Knockdown : Node
             // The log on your own rope follows you around: it has to come in a lot faster to count.
             // The log you're hauling (or just let go of) is yours to manage: it never knocks you down.
             if (RopeSafe.Value && _player.Dragger.HeldWithin(log, RopeGrace.Value)) continue;
-            float need = HitSpeed.Value;
+            float need = HitSpeedNow;
 
             var flat = v with { Y = 0 };
             if (approach * weight > need)
@@ -146,7 +148,7 @@ public partial class Knockdown : Node
     {
         if (IsDown) return;
         _fallDir = direction.LengthSquared() > 1e-4f ? direction.Normalized() : -_player.GlobalBasis.Z;
-        float heavy = Mathf.Clamp((strength - HitSpeed.Value) / 6f, 0f, 1f);
+        float heavy = Mathf.Clamp((strength - HitSpeedNow) / 6f, 0f, 1f);
         _downLeft = DownTime.Value + 1f * heavy;
         _spin = 0f;
         _airTime = 0f;

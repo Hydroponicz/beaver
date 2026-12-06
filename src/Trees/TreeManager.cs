@@ -224,6 +224,8 @@ public partial class TreeManager : Node3D
 
     // ------------------------------------------------------------------ hits
 
+    private int _sawPasses;
+
     private void OnHit(TreeHit e)
     {
         var tree = Data(e.TreeId);
@@ -252,9 +254,18 @@ public partial class TreeManager : Node3D
         Vector3 normal = (frame.GlobalBasis * localDir).Normalized();
 
         float strength = e.Quality == HitQuality.Normal ? 1f : 1.35f;
-        FxManager.Instance?.Chips(point, normal, colors.Wood, colors.Bark, strength);
-        FxManager.Instance?.ChopSound(point, e.Quality);
-        if (e.Quality != HitQuality.Normal) FxManager.Instance?.Chunk(point, normal, colors.Wood);
+        if (e.Saw)
+        {
+            // A chainsaw pass: a steady spray of fine sawdust, no chop sound or flying chunks, a light shiver.
+            strength = 0.3f;
+            if ((++_sawPasses & 1) == 0) FxManager.Instance?.Chips(point, normal, colors.Wood.Lightened(0.25f), colors.Wood, strength);
+        }
+        else
+        {
+            FxManager.Instance?.Chips(point, normal, colors.Wood, colors.Bark, strength);
+            FxManager.Instance?.ChopSound(point, e.Quality);
+            if (e.Quality != HitQuality.Normal) FxManager.Instance?.Chunk(point, normal, colors.Wood);
+        }
 
         if (frame is TreeView standing && tree.State == TreeState.Standing)
         {
@@ -264,7 +275,7 @@ public partial class TreeManager : Node3D
         }
         else if (frame is TreePiece log)
         {
-            log.ApplyImpulse(-normal * log.Mass * 0.02f, point - log.GlobalPosition);
+            log.ApplyImpulse(-normal * log.Mass * (e.Saw ? 0.003f : 0.02f), point - log.GlobalPosition);
         }
     }
 

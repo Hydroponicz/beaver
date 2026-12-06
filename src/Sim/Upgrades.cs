@@ -22,6 +22,12 @@ public sealed class UpgradeDef
     public List<double> Costs { get; set; } = new();
     /// <summary>Shop order.</summary>
     public int Order { get; set; }
+    /// <summary>"upgrade" (a multiplier, values start at 1) or "tool" (values [0, 1]: not owned / owned).</summary>
+    public string Kind { get; set; } = "upgrade";
+    /// <summary>Id of an upgrade/tool you must own first (e.g. chain upgrades need the chainsaw), or empty.</summary>
+    public string Requires { get; set; } = "";
+
+    public bool IsTool => string.Equals(Kind, "tool", StringComparison.OrdinalIgnoreCase);
 
     public int MaxLevel => Math.Min(Costs.Count, Values.Count - 1);
     public double ValueAt(int level) => Values.Count == 0 ? 1 : Values[Math.Clamp(level, 0, Values.Count - 1)];
@@ -57,6 +63,13 @@ public static class UpgradeDb
     public static int Level(GameState state, string id) =>
         state.Upgrades.TryGetValue(id, out var l) ? l : 0;
 
+    /// <summary>True when you own a tool (or have at least level 1 of an upgrade).</summary>
+    public static bool Owns(GameState state, string id) => Level(state, id) > 0;
+
+    /// <summary>False while the upgrade's requirement (e.g. the chainsaw) isn't owned yet.</summary>
+    public static bool Unlocked(GameState state, UpgradeDef def) =>
+        string.IsNullOrEmpty(def.Requires) || Owns(state, def.Requires);
+
     /// <summary>Product of every owned upgrade's multiplier for <paramref name="stat"/> (1 if none).</summary>
     public static double Stat(GameState state, string stat)
     {
@@ -76,7 +89,12 @@ public sealed record BuyUpgradeCommand(string UpgradeId) : ISimCommand
         var def = UpgradeDb.Get(UpgradeId);
         if (def == null) { ctx.Emit(new UpgradeRefused(UpgradeId, "unknown upgrade")); return; }
         int level = UpgradeDb.Level(ctx.State, def.Id);
-        if (def.CostAt(level) is not double cost) { ctx.Emit(new UpgradeRefused(def.Id, "already maxed")); return; }
+        if (!UpgradeDb.Unlocked(ctx.State, def))
+        {
+            ctx.Emit(new UpgradeRefused(def.Id, $"needs the {UpgradeDb.Get(def.Requires)?.Name ?? def.Requires} first"));
+            return;
+        }
+        if (def.CostAt(level) is not double cost) { ctx.Emit(new UpgradeRefused(def.Id, def.IsTool ? "already owned" : "already maxed")); return; }
         if (!Economy.TrySpend(ctx, cost, $"upgrade:{def.Id}")) { ctx.Emit(new UpgradeRefused(def.Id, "not enough money")); return; }
         ctx.State.Upgrades[def.Id] = level + 1;
         ctx.Emit(new UpgradeChanged(def.Id, level, level + 1, ctx.PlayerId));

@@ -14,7 +14,7 @@ namespace Beaver.Tools;
 /// contact (hit-stop) → recover. The hit is decided at contact, so you can adjust aim during
 /// the windup. Placeholder model until we have the Meshy axe and character animations.
 /// </summary>
-public partial class AxeTool : Node3D
+public partial class AxeTool : Node3D, IChopTool
 {
     private static readonly CVar<float> Windup = new CVar<float>("axe.windup", 0.16f, "Swing windup time (s)").WithRange(0.01f, 2f);
     private static readonly CVar<float> Strike = new CVar<float>("axe.strike", 0.07f, "Swing strike time (s)").WithRange(0.01f, 1f);
@@ -22,13 +22,16 @@ public partial class AxeTool : Node3D
     private static readonly CVar<float> HitStop = new CVar<float>("axe.hitstop", 0.075f, "Freeze on impact (s) — the 'weight' of a hit").WithRange(0f, 0.5f);
     private static readonly CVar<bool> HitStopGlobal = new("axe.hitstop_global", false, "Freeze the whole world on impact instead of just the swing (single-player only)");
     private static readonly CVar<float> Reach = new CVar<float>("axe.reach", 2.3f, "How far the axe reaches from your chest (m)").WithRange(0.5f, 10f);
-    private static readonly CVar<float> Power = new CVar<float>("axe.power", 1f, "Axe power multiplier (upgrades)", CVarFlags.Cheat).WithRange(0.1f, 50f);
+    private static readonly CVar<float> Power = new CVar<float>("axe.power", 0.5f, "Axe power multiplier (upgrades)", CVarFlags.Cheat).WithRange(0.1f, 50f);
     /// <summary>Chop power with upgrades (axe.power stays as a cheat/tuning multiplier on top).</summary>
     public static float PowerNow => Power.Value * Stat("axe_power");
     /// <summary>Swing speed multiplier from upgrades (divides windup, strike and recovery).</summary>
     public static float SwingSpeed => Mathf.Max(0.1f, Stat("swing_speed"));
+    private static float Skill(string stat) => Game.Instance == null ? 1f : (float)Beaver.Sim.SkillDb.Mult(Game.Instance.Sim.State, stat);
     private static float Stat(string id) => Game.Instance == null ? 1f : (float)Beaver.Sim.UpgradeDb.Stat(Game.Instance.Sim.State, id);
 
+    private static readonly CVar<bool> HoldToSwing = new("axe.hold_to_swing", false, "Keep swinging while the button is held (off: one press = one swing)");
+    private static readonly CVar<float> SwingBuffer = new CVar<float>("axe.buffer", 0.35f, "A press this long (s) before the swing can start still counts, so quick tapping chains swings").WithRange(0f, 1f);
     private static readonly CVar<float> MoveWhileSwinging = new CVar<float>("axe.move_mult", 0.45f, "Movement speed while swinging").WithRange(0f, 1f);
     private static readonly CVar<float> AssistMouse = new CVar<float>("axe.assist_mouse", 0.08f, "Aim assist radius with mouse (m)", CVarFlags.Archive).WithRange(0f, 1f);
     private static readonly CVar<float> AssistPad = new CVar<float>("axe.assist_pad", 0.35f, "Aim assist radius with gamepad (m)", CVarFlags.Archive).WithRange(0f, 1.5f);
@@ -52,8 +55,38 @@ public partial class AxeTool : Node3D
     private Quaternion _from, _to;
     private bool _hitThisSwing;
     private double _globalHitstopUntil;
+    private double _pressedAt = -1;
+    private bool _recoverRaised;
 
     public ChopTarget? Target { get; private set; }
+    public string ToolName => "Axe";
+
+    private bool _equipped = true;
+    /// <summary>False while another tool (the chainsaw) is out: hidden, no target, no swinging.</summary>
+    public bool Equipped
+    {
+        get => _equipped;
+        set
+        {
+            if (_equipped == value) return;
+            _equipped = value;
+            Visible = value;
+            if (!value)
+            {
+                Target = null;
+                if (_marker != null) _marker.Visible = false;
+                if (_phase != Phase.Idle && _pivot != null) Begin(Phase.Idle, Pose(IdlePose));
+                if (_pivot != null) _pivot.Quaternion = Pose(IdlePose);
+                _phase = Phase.Idle;
+            }
+        }
+    }
+
+    public string PromptText()
+    {
+        if (Target is not { } t) return "";
+        return $"[{InputPrompts.For(Actions.Primary)}] {(t.IsBranch ? "Limb" : "Chop")}";
+    }
 
     public override void _Ready()
     {
@@ -97,9 +130,17 @@ public partial class AxeTool : Node3D
     public override void _Process(double delta)
     {
         float dt = (float)delta;
+        if (!_equipped) return;
         bool blocked = Game.Instance.GameplayInputBlocked;
-        bool wantSwing = !blocked && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown && Godot.Input.IsActionPressed(Actions.Primary)
-                         && (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured || InputDevices.Instance.Kind == InputDeviceKind.Gamepad);
+        bool canSwing = !blocked && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown
+                        && (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured || InputDevices.Instance.Kind == InputDeviceKind.Gamepad);
+        // One press = one swing. A press during the current swing is remembered briefly (input buffer),
+        // so tapping in rhythm chains swings without waiting for the axe to come back to rest.
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (canSwing && Godot.Input.IsActionJustPressed(Actions.Primary)) _pressedAt = now;
+        if (!canSwing) _pressedAt = -1;
+        bool wantSwing = canSwing && (HoldToSwing.Value && Godot.Input.IsActionPressed(Actions.Primary)
+                                      || _pressedAt >= 0 && now - _pressedAt <= SwingBuffer.Value);
 
         UpdateTarget();
 
@@ -114,7 +155,7 @@ public partial class AxeTool : Node3D
             case Phase.Idle:
                 _player.FaceCamera = false;
                 _player.SpeedMultiplier = 1f;
-                if (wantSwing) Begin(Phase.Windup, Pose(RaisedPose));
+                if (wantSwing) { _pressedAt = -1; Begin(Phase.Windup, Pose(RaisedPose)); }
                 break;
 
             case Phase.Windup:
@@ -128,14 +169,19 @@ public partial class AxeTool : Node3D
             case Phase.Stuck:
                 // Hit-stop: the blade sits in the wood for a moment. Uses real time.
                 _timer += (float)(delta / Mathf.Max(Engine.TimeScale, 0.0001));
-                if (_timer >= HitStop.Value) Begin(Phase.Recover, Pose(wantSwing ? RaisedPose : IdlePose));
+                if (_timer >= HitStop.Value)
+                {
+                    _recoverRaised = wantSwing;
+                    Begin(Phase.Recover, Pose(wantSwing ? RaisedPose : IdlePose));
+                }
                 break;
 
             case Phase.Recover:
                 float recover = (_hitThisSwing ? Recover.Value : Recover.Value * 1.4f) / SwingSpeed;
                 if (Advance(dt, recover, EaseInOut))
                 {
-                    if (wantSwing) Begin(Phase.Strike, Pose(ContactPose)); // chained swing: already raised
+                    if (wantSwing && _recoverRaised) { _pressedAt = -1; Begin(Phase.Strike, Pose(ContactPose)); } // chained swing: already raised
+                    else if (wantSwing) { _pressedAt = -1; Begin(Phase.Windup, Pose(RaisedPose)); }   // pressed late: raise it first
                     else Begin(Phase.Idle, Pose(IdlePose));
                 }
                 break;
@@ -145,7 +191,7 @@ public partial class AxeTool : Node3D
     private void UpdateTarget()
     {
         var cam = _player.Rig.Camera;
-        float assist = InputDevices.Instance.Kind == InputDeviceKind.Gamepad ? AssistPad.Value : AssistMouse.Value;
+        float assist = (InputDevices.Instance.Kind == InputDeviceKind.Gamepad ? AssistPad.Value : AssistMouse.Value) * Skill("aim_assist");
         Target = Game.Instance.GameplayInputBlocked ? null : ChopTargeting.Find(cam, _player.Chest, Reach.Value, assist, _player.GetRid());
         if (Target is { } t)
         {
@@ -194,6 +240,7 @@ public partial class AxeTool : Node3D
         else
         {
             FxManager.Instance?.Whoosh(_pivot.GlobalPosition);
+            _recoverRaised = false;
             Begin(Phase.Recover, Pose(FollowPose));
         }
     }

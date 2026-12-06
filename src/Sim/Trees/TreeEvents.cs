@@ -11,7 +11,7 @@ public sealed record TreesCleared : SimEvent;
 
 /// <summary>An axe/saw hit landed. PieceStart identifies which piece was hit.</summary>
 public sealed record TreeHit(int TreeId, int PieceStart, float Height, float Angle, float VolumeRemoved,
-    HitQuality Quality, float RemainingFraction, int PlayerId) : SimEvent;
+    HitQuality Quality, float RemainingFraction, int PlayerId, bool Saw = false) : SimEvent;
 
 /// <summary>
 /// The trunk gave way: stump is [0, FellBand), the falling log is [FellBand + 1, end).
@@ -32,4 +32,6 @@ public sealed record PieceLimbed(int TreeId, int PieceStart, int PlayerId) : Sim
 public sealed record LogSplit(int TreeId, int OldStart, int OldEnd, int CutBand, int PlayerId) : SimEvent;
 
 /// <summary>A log was sold (it no longer exists).</summary>
-public sealed record LogSold(int TreeId, int PieceStart, double Value, bool Limbed, int PlayerId) : SimEvent;
+/// <summary>A log was sold. Species, length (m) and butt diameter (m) let orders check it after the log is gone.</summary>
+public sealed record LogSold(int TreeId, int PieceStart, double Value, bool Limbed, int PlayerId,
+    string Species = "", float Length = 0, float Diameter = 0) : SimEvent;

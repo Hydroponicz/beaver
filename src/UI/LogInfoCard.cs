@@ -3,6 +3,7 @@ using Beaver.Core;
 using Beaver.Debugging;
 using Beaver.Input;
 using Beaver.Player;
+using Beaver.Sim;
 using Beaver.Sim.Trees;
 using Beaver.Tools;
 using Beaver.Trees;
@@ -29,7 +30,7 @@ public partial class LogInfoCard : Control
     public static readonly Color TooHeavyColor = new("F0604D");
 
     private PanelContainer _panel = null!;
-    private Label _title = null!, _size = null!, _weight = null!, _weightNote = null!, _value = null!, _cut = null!;
+    private Label _title = null!, _size = null!, _weight = null!, _weightNote = null!, _value = null!, _cut = null!, _order = null!;
     private ColorRect _barBack = null!, _barFill = null!, _tickLight = null!, _tickCap = null!;
     private MeshInstance3D? _ring;
     private StandardMaterial3D? _ringMaterial;
@@ -80,6 +81,8 @@ public partial class LogInfoCard : Control
         _cut = MakeLabel(18, Colors.White);
         box.AddChild(_weightNote);
         box.AddChild(_value);
+        _order = MakeLabel(17, UiStyle.Good);
+        box.AddChild(_order);
         box.AddChild(_cut);
     }
 
@@ -139,7 +142,7 @@ public partial class LogInfoCard : Control
         if (player.Dragger.Dragged is { } dragged && IsInstanceValid(dragged))
             return Resolve(trees, dragged.TreeId, dragged.Span.Start, dragging: true, cut: null);
 
-        if (player.Axe?.Target is { } t && !t.IsBranch)
+        if (player.Tool?.Target is { } t && !t.IsBranch)
         {
             (int, TreePiece)? cut = null;
             if (t.Frame is TreePiece piece && trees.Data(t.TreeId) is { } td)
@@ -173,7 +176,7 @@ public partial class LogInfoCard : Control
 
     private void Fill(TreeData tree, TrunkSpan span, bool dragging)
     {
-        var info = LogInfo.For(tree, span);
+        var info = LogInfo.For(tree, span, SkillDb.Mult(Game.Instance.Sim.State, "log_price"));
         var cls = LogDragger.ClassOf(info.Mass);
         string species = Capitalize(string.IsNullOrEmpty(tree.SpeciesDef.Name) ? tree.Species : tree.SpeciesDef.Name);
         _title.Text = info.Standing ? $"{species} tree" : dragging ? $"{species} log (in tow)" : $"{species} log";
@@ -194,8 +197,8 @@ public partial class LogInfoCard : Control
         int speed = Mathf.RoundToInt(LogDragger.SpeedFor(info.Mass) * 100);
         _weightNote.Text = cls switch
         {
-            WeightClass.Light => "Light: easy to drag",
-            WeightClass.Heavy => $"Heavy: drags at {speed}% walking speed",
+            WeightClass.Light => "Light: easy to drag, you can still sprint",
+            WeightClass.Heavy => $"Heavy: drags at {speed}% walking speed{(LogDragger.SprintFor(info.Mass) < 0.05f ? ", no sprinting" : "")}",
             _ => info.Standing ? "Too heavy to drag whole: buck it after felling" : "Too heavy to drag: buck it (may slide downhill)",
         };
         _weightNote.AddThemeColorOverride("font_color", ColorOf(cls));
@@ -205,7 +208,27 @@ public partial class LogInfoCard : Control
             : info.Limbed
                 ? $"Worth {NumberFormat.Money(info.ValueNow)}  (limbed)"
                 : $"Worth {NumberFormat.Money(info.ValueNow)}  ·  {NumberFormat.Money(info.ValueLimbed)} if limbed";
-        Current = $"{_title.Text} | {_size.Text} | {_weight.Text} {cls} | {_weightNote.Text} | {_value.Text}";
+        _order.Text = OrderLine(info);
+        _order.Visible = _order.Text.Length > 0;
+        Current = $"{_title.Text} | {_size.Text} | {_weight.Text} {cls} | {_weightNote.Text} | {_value.Text}" + (_order.Visible ? $" | {_order.Text}" : "");
+    }
+
+    /// <summary>Does this log fill one of your Foreman's Office orders (or would it, once limbed)?</summary>
+    private string OrderLine(LogInfo info)
+    {
+        if (info.Standing) return "";
+        var state = Game.Instance.Sim.State;
+        if (Orders.TakenFor(state, info.Species, info.Length, info.Diameter, info.Limbed) is { } o)
+        {
+            _order.AddThemeColorOverride("font_color", UiStyle.Good);
+            return $"Fits your {o.Client} order ({o.Delivered}/{o.Count}): sell it at the yard";
+        }
+        if (!info.Limbed && Orders.TakenFor(state, info.Species, info.Length, info.Diameter, true) is { } l)
+        {
+            _order.AddThemeColorOverride("font_color", OrderBoard.Accent);
+            return $"Limb it to fit your {l.Client} order";
+        }
+        return "";
     }
 
     /// <summary>Shows where the axe would buck this log, and what the two pieces would weigh.</summary>

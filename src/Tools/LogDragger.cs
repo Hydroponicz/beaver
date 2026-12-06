@@ -28,8 +28,10 @@ public partial class LogDragger : Node
     private static readonly CVar<float> Damping = new CVar<float>("drag.damping", 450f, "Rope damping (N per m/s)").WithRange(0f, 20000f);
     private static readonly CVar<float> MaxForce = new CVar<float>("drag.max_force", 9000f, "Strongest pull (N). Upgrades raise this", CVarFlags.Cheat).WithRange(0f, 1000000f);
     private static readonly CVar<float> Break = new CVar<float>("drag.break", 2.4f, "Rope snaps when stretched this far past its length (m). You can't walk it that far yourself (leash); only a log yanked away does it").WithRange(0.1f, 20f);
-    private static readonly CVar<float> HeavyMass = new CVar<float>("drag.heavy", 900f, "Mass (kg) at which you are slowed the most").WithRange(1f, 100000f);
-    private static readonly CVar<float> Slowest = new CVar<float>("drag.slowest", 0.45f, "Walk speed multiplier when dragging a heavy load").WithRange(0.05f, 1f);
+    private static readonly CVar<float> HeavyMass = new CVar<float>("drag.heavy", 1500f, "Load (kg) at which you are slowest, at base pull (Stronger Rope multiplies it). About the 'too heavy' line").WithRange(1f, 100000f);
+    private static readonly CVar<float> Slowest = new CVar<float>("drag.slowest", 0.25f, "Walk speed multiplier at the heaviest load").WithRange(0.05f, 1f);
+    private static readonly CVar<float> SlowCurve = new CVar<float>("drag.slow_curve", 0.6f, "Shape of the slowdown: below 1 = even medium logs slow you a lot, 1 = linear, above 1 = only heavy ones do").WithRange(0.2f, 3f);
+    private static readonly CVar<float> LightSpeed = new CVar<float>("drag.light_speed", 0.8f, "Loads that leave you at least this speed count as Light: you can still sprint with them").WithRange(0.3f, 0.99f);
     private static readonly CVar<float> Leash = new CVar<float>("drag.leash", 1f, "1 = you can't walk away from logs that won't follow (stops where your pull maxes out); 0 = off").WithRange(0f, 1f);
     private static readonly CVar<float> StuckTime = new CVar<float>("drag.stuck_time", 1.2f, "Seconds the load must refuse to move at full pull before 'too heavy' shows").WithRange(0.1f, 10f);
     private static readonly CVar<float> SkidFriction = new CVar<float>("drag.skid_friction", 0.45f, "Friction of a log while dragged (lying logs: 0.9). Applies from the next grab").WithRange(0f, 2f);
@@ -76,17 +78,30 @@ public partial class LogDragger : Node
     /// <summary>Rope upgrade multiplier: a stronger rope pulls harder, is as much stiffer (same stretch at full pull) and makes heavy logs feel lighter.</summary>
     public static float PullMult => (float)Stat("rope_pull");
     /// <summary>How many ropes you own (Extra Ropes upgrade).</summary>
-    public static int MaxRopes => Math.Max(1, (int)Math.Round(Stat("rope_count")) + ExtraRopes.Value);
+    public static int MaxRopes => Math.Max(1, (int)Math.Round(Stat("rope_count")) + ExtraRopes.Value
+        + (Game.Instance == null ? 0 : (int)Math.Round(Beaver.Sim.SkillDb.Add(Game.Instance.Sim.State, "rope_count"))));
     private static float PullNow => MaxForce.Value * PullMult;
     private static float StiffnessNow => Stiffness.Value * PullMult;
-    private static float HeavyNow => HeavyMass.Value * PullMult;
-    /// <summary>Up to this mass a log barely slows you.</summary>
-    public static double LightMass => HeavyNow * 0.4;
+    private static float HeavyNow => HeavyMass.Value * PullMult * Skill("drag_heavy");
+    private static float Skill(string stat) => Game.Instance == null ? 1f : (float)Beaver.Sim.SkillDb.Mult(Game.Instance.Sim.State, stat);
+    /// <summary>Up to this mass a load barely slows you (speed stays above drag.light_speed) and you can still sprint.</summary>
+    public static double LightMass
+    {
+        get
+        {
+            float slowest = Mathf.Min(Slowest.Value, LightSpeed.Value - 0.01f);
+            return HeavyNow * Math.Pow((1 - LightSpeed.Value) / (1 - slowest), 1.0 / SlowCurve.Value) * Skill("drag_light");
+        }
+    }
     /// <summary>Heaviest load you can drag over flat ground at a useful pace (measured: logs start to slide at ~0.45 × weight of pull). Shared by all ropes.</summary>
     public static double Capacity => PullNow / (9.81 * Math.Max(0.05, SkidFriction.Value) * CapacityMargin.Value);
     public static Beaver.Sim.Trees.WeightClass ClassOf(double mass) => Beaver.Sim.Trees.LogInfo.Classify(mass, LightMass, Capacity);
     /// <summary>Walking speed multiplier while dragging this (total) mass.</summary>
-    public static float SpeedFor(double mass) => Mathf.Lerp(1f, Slowest.Value, Mathf.Clamp((float)(mass / HeavyNow), 0f, 1f));
+    public static float SpeedFor(double mass) =>
+        Mathf.Lerp(1f, Slowest.Value, Mathf.Pow(Mathf.Clamp((float)(mass / HeavyNow), 0f, 1f), SlowCurve.Value));
+    /// <summary>How much of the sprint bonus you keep with this load: all of it up to Light, none from twice that.</summary>
+    public static float SprintFor(double mass) =>
+        mass <= 0 ? 1f : 1f - Mathf.Clamp((float)((mass - LightMass) / Math.Max(1, LightMass)), 0f, 1f);
     /// <summary>Stretch (m past the rope length) at which one rope alone pulls at full strength.</summary>
     private float FullPullStretch => Mathf.Min(PullNow / Mathf.Max(1f, StiffnessNow), Break.Value * 0.75f);
 
@@ -128,17 +143,56 @@ public partial class LogDragger : Node
         // At the tool shed (empty-handed), Interact opens the shop instead.
         bool atShed = !IsDragging && Beaver.World.ToolShed.Instance?.PlayerInRange == true;
         Candidate = blocked || _player.Noclip || atShed ? null : FindCandidate(out _grabLocal);
+        // Our own press edge (not IsActionJustPressed), so a press made later in the frame isn't missed.
+        bool interactDown = Godot.Input.IsActionPressed(Actions.Interact);
+        bool interactPressed = interactDown && !_interactWasDown;
+        _interactWasDown = interactDown;
         if (!blocked)
         {
-            if (Godot.Input.IsActionJustPressed(Actions.Interact))
+            if (interactPressed)
             {
                 if (Candidate != null && IsRoped(Candidate)) Untie(Candidate, "untied");           // aim at a roped log: untie just that one
                 else if (Candidate != null && _ropes.Count < MaxRopes) Grab(Candidate, _grabLocal); // a free log and a spare rope: tie it
-                else if (IsDragging) Release();                                                     // otherwise let go of everything
+                else if (IsDragging) _releaseHold = 0f;                                             // otherwise start holding to let go of everything
             }
-            else if (IsDragging && Godot.Input.IsActionJustPressed(Actions.Primary)) Release();
+            // Letting go of everything needs a held press, so a stray tap never drops your load.
+            if (_releaseHold >= 0f)
+            {
+                if (!IsDragging || !Godot.Input.IsActionPressed(Actions.Interact)) _releaseHold = -1f;
+                else if ((_releaseHold += (float)delta) >= ReleaseHold.Value) { _releaseHold = -1f; Release(); }
+            }
         }
+        else _releaseHold = -1f;
         if (IsDragging) DrawRope();
+        UpdateCameraFraming();
+    }
+
+    private static readonly CVar<float> ReleaseHold =
+        new CVar<float>("drag.release_hold", 0.5f, "Hold Interact this long (s) to let go of every rope (a tap on a roped log still unties just that one)").WithRange(0f, 3f);
+    private float _releaseHold = -1f;
+    private bool _interactWasDown;
+
+    private static readonly CVar<float> FrameLength =
+        new CVar<float>("cam.drag_frame_length", 5f, "Only this much of each roped log (m, from the end nearest you) is kept in view, so long trees don't pull the camera far back").WithRange(0.5f, 40f);
+
+    /// <summary>Tell the camera which points to keep in view: the near part of every roped log (not all of a long tree).</summary>
+    private void UpdateCameraFraming()
+    {
+        var points = _player.Rig.FramePoints;
+        points.Clear();
+        var me = _player.GlobalPosition;
+        foreach (var rope in _ropes)
+        {
+            if (!IsInstanceValid(rope.Log)) continue;
+            var (a, b) = rope.Log.AxisWorld();
+            if (b.DistanceSquaredTo(me) < a.DistanceSquaredTo(me)) (a, b) = (b, a); // a = the end nearest you
+            float length = a.DistanceTo(b);
+            var far = length > FrameLength.Value ? a + (b - a) * (FrameLength.Value / length) : b;
+            points.Add(a + Vector3.Up * 0.4f);
+            points.Add(far + Vector3.Up * 0.4f);
+            points.Add((a + far) * 0.5f + Vector3.Up * 0.4f);
+        }
+        if (points.Count > 0) points.Add(_player.GlobalPosition + Vector3.Up * 1.8f);
     }
 
     /// <summary>The button prompt for ropes right now ("" if none).</summary>
@@ -149,7 +203,13 @@ public partial class LogDragger : Node
         string count = max > 1 ? $" ({_ropes.Count}/{max})" : "";
         if (Candidate != null && IsRoped(Candidate)) return $"[{key}] Untie{count}";
         if (Candidate != null && _ropes.Count < max) return IsDragging ? $"[{key}] Tie another rope{count}" : $"[{key}] Drag";
-        if (IsDragging) return $"[{key}] Let go{(_ropes.Count > 1 ? " of all" : "")}{count}";
+        if (IsDragging)
+        {
+            string what = _ropes.Count > 1 ? "let go of all" : "let go";
+            if (_releaseHold < 0f) return $"Hold [{key}] to {what}{count}";
+            int pct = Mathf.Clamp(Mathf.RoundToInt(_releaseHold / Mathf.Max(0.01f, ReleaseHold.Value) * 100f), 0, 100);
+            return $"Hold [{key}] to {what}: {new string('|', pct / 10)}{new string('.', 10 - pct / 10)}";
+        }
         return "";
     }
 
@@ -226,7 +286,7 @@ public partial class LogDragger : Node
     private void ClearDragState()
     {
         if (IsInstanceValid(_rope)) { _rope.Visible = false; _ropeMesh.ClearSurfaces(); }
-        if (IsInstanceValid(_player)) { _player.DragSpeedMultiplier = 1f; _player.LeashDirection = Vector3.Zero; }
+        if (IsInstanceValid(_player)) { _player.DragSpeedMultiplier = 1f; _player.DragSprintFactor = 1f; _player.LeashDirection = Vector3.Zero; }
         _stuckTimer = 0f;
         _pullFraction = 0f;
     }
@@ -268,6 +328,7 @@ public partial class LogDragger : Node
         if (_ropes.Count == 0) return;
 
         _player.DragSpeedMultiplier = SpeedFor(TotalMass);
+        _player.DragSprintFactor = SprintFor(TotalMass);
 
         // Leash: past half your strength you can't walk farther away from the load. With one rope this is
         // the same as before (half of full-pull stretch).
@@ -358,7 +419,7 @@ public partial class LogDragger : Node
         if (d.IsDragging)
         {
             var p = PlayerController.Local!;
-            var sb = new System.Text.StringBuilder($"Dragging {d.RopeCount}/{MaxRopes} log(s), {d.TotalMass:0} kg total, strain {d._pullFraction * 100:0}% of {PullNow / 1000f:0.0} kN{(SharedPull.Value ? " (shared)" : " (each rope)")}{(d.Stuck ? " STUCK" : "")}, walk x{p.DragSpeedMultiplier:0.00}");
+            var sb = new System.Text.StringBuilder($"Dragging {d.RopeCount}/{MaxRopes} log(s), {d.TotalMass:0} kg total, strain {d._pullFraction * 100:0}% of {PullNow / 1000f:0.0} kN{(SharedPull.Value ? " (shared)" : " (each rope)")}{(d.Stuck ? " STUCK" : "")}, walk x{p.DragSpeedMultiplier:0.00}, sprint {p.DragSprintFactor * 100:0}%, camera pulled back {p.Rig.FrameExtra:0.0} m");
             foreach (var r in d._ropes)
             {
                 var log = r.Log;

@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using Beaver.Debugging;
 using Beaver.Input;
+using Beaver.Core;
 using Godot;
 
 namespace Beaver.Player;
@@ -34,6 +36,19 @@ public partial class CameraRig : Node3D
     public static readonly CVar<bool> FirstPerson =
         new("cam.first_person", false, "First-person view (V / R3 toggles)", CVarFlags.Archive);
 
+    private static readonly CVar<bool> DragFrame =
+        new("cam.drag_frame", true, "Pull the camera back while dragging so every roped log stays in view", CVarFlags.Archive);
+    private static readonly CVar<float> DragMax =
+        new CVar<float>("cam.drag_max", 7f, "Most the camera pulls back while dragging (m)").WithRange(0f, 60f);
+    private static readonly CVar<float> DragTilt =
+        new CVar<float>("cam.drag_tilt", 10f, "Extra downward tilt (degrees) at full pull-back, so logs behind you show").WithRange(0f, 45f);
+    private static readonly CVar<float> DragRaise =
+        new CVar<float>("cam.drag_raise", 0.3f, "Camera pivot rises this much per m of pull-back").WithRange(0f, 2f);
+    private static readonly CVar<float> DragSpeed =
+        new CVar<float>("cam.drag_speed", 2.5f, "How quickly the camera pulls back and returns").WithRange(0.1f, 20f);
+    private static readonly CVar<float> DragMargin =
+        new CVar<float>("cam.drag_margin", 0.9f, "Keep framed points within this share of the screen (1 = edge)").WithRange(0.3f, 1f);
+
     public static readonly CVar<float> ShakeStrength =
         new CVar<float>("cam.shake", 1f, "Screen shake strength (0 = off, accessibility)", CVarFlags.Archive).WithRange(0f, 2f);
     private static readonly CVar<float> ShakeMaxAngle =
@@ -59,6 +74,14 @@ public partial class CameraRig : Node3D
     /// <summary>Extra camera height (m), e.g. negative while knocked down.</summary>
     public float HeightOffset { get; set; }
     public float Yaw => _yaw;
+
+    /// <summary>World points to keep in view (the ends of dragged logs). Set every frame by whoever needs it; empty = normal camera.</summary>
+    public List<Vector3> FramePoints { get; } = new();
+    /// <summary>Current pull-back (m) from framing.</summary>
+    public float FrameExtra => _extra;
+    private float _extra;
+    /// <summary>Face a direction instantly (restoring a save).</summary>
+    public void SetYaw(float yaw) => _yaw = Mathf.Wrap(yaw, -Mathf.Pi, Mathf.Pi);
     public bool IsFirstPerson => FirstPerson.Value;
 
     /// <summary>Camera-relative flat basis for movement.</summary>
@@ -162,10 +185,14 @@ public partial class CameraRig : Node3D
         float t = Mathf.SmoothStep(0f, 1f, _blend);
 
         Vector3 feet = _target.GetGlobalTransformInterpolated().Origin;
-        GlobalPosition = feet + Vector3.Up * (Mathf.Lerp(PivotHeight.Value, EyeHeight.Value, t) + HeightOffset);
+        Vector3 pivot = feet + Vector3.Up * (Mathf.Lerp(PivotHeight.Value, EyeHeight.Value, t) + HeightOffset);
+        float wantExtra = DragFrame.Value && !IsFirstPerson && FramePoints.Count > 0 ? SolveFrame(pivot) : 0f;
+        _extra = Mathf.Lerp(_extra, wantExtra, 1f - Mathf.Exp(-DragSpeed.Value * realDelta));
+        if (_extra < 0.01f) _extra = 0f;
+        GlobalPosition = pivot + Vector3.Up * (_extra * DragRaise.Value * (1f - t));
         Rotation = new Vector3(0, _yaw, 0);
-        _pitch.Rotation = new Vector3(_pitchRad, 0, 0);
-        _arm.SpringLength = Mathf.Lerp(Distance.Value, 0f, t);
+        _pitch.Rotation = new Vector3(_pitchRad - TiltFor(_extra) * (1f - t), 0, 0);
+        _arm.SpringLength = Mathf.Lerp(Distance.Value + _extra, 0f, t);
         _arm.Position = new Vector3(Mathf.Lerp(Shoulder.Value, 0f, t), 0, 0);
         // Shake (real time, so slow-mo doesn't freeze it).
         _trauma = Mathf.MoveToward(_trauma, 0f, ShakeDecay.Value * realDelta);
@@ -178,6 +205,37 @@ public partial class CameraRig : Node3D
 
         _fovKick = Mathf.Lerp(_fovKick, 0f, 1f - Mathf.Exp(-14f * realDelta));
         Camera.Fov = Fov.Value + _fovKick;
+    }
+
+    private static float TiltFor(float extra) =>
+        DragMax.Value <= 0 ? 0f : Mathf.DegToRad(DragTilt.Value) * Mathf.Clamp(extra / Mathf.Max(4f, DragMax.Value * 0.5f), 0f, 1f);
+
+    /// <summary>
+    /// Smallest extra arm length (0..cam.drag_max) at which every <see cref="FramePoints"/> point is on screen,
+    /// using the camera the rig would have at that length (raised pivot, extra tilt).
+    /// </summary>
+    private float SolveFrame(Vector3 pivot)
+    {
+        using var _ = Profiler.Measure("Camera.Frame");
+        float vHalf = Mathf.DegToRad(Fov.Value) * 0.5f;
+        var vp = GetViewport().GetVisibleRect().Size;
+        float aspect = vp.Y > 0 ? vp.X / vp.Y : 16f / 9f;
+        float tanV = Mathf.Tan(vHalf) * DragMargin.Value, tanH = Mathf.Tan(vHalf) * aspect * DragMargin.Value;
+        var yawBasis = new Basis(Vector3.Up, _yaw);
+        for (float extra = 0f; ; extra += 0.5f)
+        {
+            if (extra >= DragMax.Value) return DragMax.Value;
+            var basis = yawBasis * new Basis(Vector3.Right, _pitchRad - TiltFor(extra));
+            var cam = pivot + Vector3.Up * (extra * DragRaise.Value) + basis * new Vector3(Shoulder.Value, 0, Distance.Value + extra);
+            bool all = true;
+            foreach (var p in FramePoints)
+            {
+                var local = basis.Inverse() * (p - cam);
+                float depth = -local.Z;
+                if (depth < 0.5f || Mathf.Abs(local.X) > depth * tanH || Mathf.Abs(local.Y) > depth * tanV) { all = false; break; }
+            }
+            if (all) return extra;
+        }
     }
 
     /// <summary>Points the camera's center at a world position (accounts for the shoulder offset).</summary>

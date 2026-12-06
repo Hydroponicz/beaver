@@ -24,14 +24,18 @@ public static class Actions
     /// <summary>Aim / alternate (RMB, L2).</summary>
     public static readonly StringName Secondary = "secondary";
     public static readonly StringName ToggleView = "toggle_view";
+    /// <summary>Swap between your tools (axe / chainsaw): Q or mouse wheel, Triangle/Y.</summary>
+    public static readonly StringName SwitchTool = "switch_tool";
     public static readonly StringName Pause = "pause";
+    /// <summary>Open the skill tree: K, D-pad up.</summary>
+    public static readonly StringName Skills = "skills";
     public static readonly StringName ConsoleToggle = "console_toggle";
     public static readonly StringName OverlayToggle = "overlay_toggle";
 
     public static readonly StringName[] Gameplay =
     {
         MoveForward, MoveBack, MoveLeft, MoveRight, LookUp, LookDown, LookLeft, LookRight,
-        Jump, Sprint, Interact, Primary, Secondary, ToggleView, Pause,
+        Jump, Sprint, Interact, Primary, Secondary, ToggleView, SwitchTool, Pause, Skills,
     };
 
     public static readonly StringName[] Analog =

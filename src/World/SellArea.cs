@@ -168,7 +168,7 @@ public partial class SellArea : Node3D
             var tree = TreeManager.Instance.Data(p.TreeId);
             var span = tree?.Pieces.Find(s => s.Start == p.Span.Start && !s.IsStump);
             if (tree == null || span == null) continue;
-            double v = LogPricing.Value(tree, span);
+            double v = LogPricing.Value(tree, span, SkillDb.Mult(Game.Instance.Sim.State, "log_price"));
             total += v;
             sb.AppendLine($"{p.Name}: {tree.Species} {LogPricing.Volume(tree, span):0.00} m³, {(tree.IsLimbed(span) ? "limbed" : "unlimbed")} → {NumberFormat.Money(v)}");
         }

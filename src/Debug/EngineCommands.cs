@@ -12,12 +12,8 @@ public static class EngineCommands
 {
     public enum WindowModeArg { Windowed, Fullscreen, Borderless }
 
-    [ConCommand("quit", "Quit the game")]
-    private static void Quit()
-    {
-        Game.Instance.SaveSettings();
-        Game.Instance.GetTree().Quit();
-    }
+    [ConCommand("quit", "Save and quit the game")]
+    private static void Quit() => Game.Instance.Quit();
 
     [ConCommand("timescale", "Game speed multiplier (1 = normal). Slow-mo is great for tuning juice.")]
     private static string TimeScale(double scale = -1)

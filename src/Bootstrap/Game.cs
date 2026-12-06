@@ -84,6 +84,9 @@ public partial class Game : Node
             if (ReadScript("user://autoexec.cfg") != null) Console.Execute("exec user://autoexec.cfg");
         }
 
+        AddChild(new AutoSave { Name = "AutoSave" });
+        AutoSave.TryContinue(); // before the world scene is built, so it builds the saved map directly
+
         // Launch option: -- --exec="give money 100; wallet" runs commands after startup.
         foreach (var arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--exec="))
@@ -134,12 +137,41 @@ public partial class Game : Node
         using var u = FileAccess.Open(upgrades, FileAccess.ModeFlags.Read);
         if (u == null) Log.Error($"Missing {upgrades}");
         else Log.Debug($"Loaded {Beaver.Sim.UpgradeDb.LoadJson(u.GetAsText())} upgrades.");
+
+        const string challenges = "res://data/challenges.json";
+        using var c = FileAccess.Open(challenges, FileAccess.ModeFlags.Read);
+        if (c == null) Log.Error($"Missing {challenges}");
+        else Log.Debug($"Loaded {Beaver.Sim.ChallengeDb.LoadJson(c.GetAsText())} challenges.");
+
+        const string orders = "res://data/orders.json";
+        using var o = FileAccess.Open(orders, FileAccess.ModeFlags.Read);
+        if (o == null) Log.Error($"Missing {orders}");
+        else Log.Debug($"Loaded {Beaver.Sim.OrderDb.LoadJson(o.GetAsText())} order templates.");
+
+        const string skills = "res://data/skills.json";
+        using var k = FileAccess.Open(skills, FileAccess.ModeFlags.Read);
+        if (k == null) Log.Error($"Missing {skills}");
+        else Log.Debug($"Loaded {Beaver.Sim.SkillDb.LoadJson(k.GetAsText())} skills.");
     }
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMCloseRequest || what == NotificationPredelete && Instance == this)
+        if (what == NotificationWMCloseRequest) SaveOnQuit();
+        else if (what == NotificationPredelete && Instance == this)
             SaveSettings();
+    }
+
+    /// <summary>Save the world and settings, then quit. Every way out of the game goes through here.</summary>
+    public void Quit()
+    {
+        SaveOnQuit();
+        GetTree().Quit();
+    }
+
+    private void SaveOnQuit()
+    {
+        AutoSave.Instance?.Save("quit");
+        SaveSettings();
     }
 
     private void RunLaunchCommands(string commands) => Console.Execute(commands, echo: true);
