@@ -11,7 +11,7 @@ public sealed record TreesCleared : SimEvent;
 
 /// <summary>An axe/saw hit landed. PieceStart identifies which piece was hit.</summary>
 public sealed record TreeHit(int TreeId, int PieceStart, float Height, float Angle, float VolumeRemoved,
-    HitQuality Quality, float RemainingFraction, int PlayerId) : SimEvent;
+    HitQuality Quality, float RemainingFraction, int PlayerId, bool Saw = false) : SimEvent;
 
 /// <summary>
 /// The trunk gave way: stump is [0, FellBand), the falling log is [FellBand + 1, end).

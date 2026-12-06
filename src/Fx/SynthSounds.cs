@@ -53,6 +53,37 @@ public static class SynthSounds
     public static AudioStreamWav Thud => _thud ??= Make(0.9f, t =>
         MathF.Sin(MathF.Tau * (52f - 14f * t) * t) * MathF.Exp(-t * 5.5f) * 1.1f, noise: 0.6f, noiseDecay: 10f, lowpass: 0.08f);
 
+    private static AudioStreamWav? _engine;
+    /// <summary>Two-stroke engine drone, seamlessly looping (play with pitch for idle / rev / cutting).</summary>
+    public static AudioStreamWav EngineLoop => _engine ??= MakeEngine();
+
+    private static AudioStreamWav MakeEngine()
+    {
+        const float seconds = 0.5f, f0 = 62f; // 31 whole cycles, so the loop has no seam
+        int n = (int)(seconds * Rate);
+        var data = new byte[n * 2];
+        float lp = 0;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Rate;
+            float phase = (t * f0) % 1f;
+            float saw = phase * 2f - 1f;                            // buzzy firing pulses
+            float body = MathF.Sin(MathF.Tau * f0 * 2f * t) * 0.35f + MathF.Sin(MathF.Tau * f0 * 3f * t) * 0.2f;
+            float white = (float)(Rng.NextDouble() * 2 - 1);
+            lp += 0.25f * (white - lp);
+            float pulse = MathF.Exp(-phase * 6f);                    // each stroke a little louder at its start
+            float sample = (saw * 0.35f + body) * (0.6f + 0.4f * pulse) + lp * 0.18f * pulse;
+            short v = (short)(Math.Clamp(sample * 0.6f, -1f, 1f) * 30000);
+            data[i * 2] = (byte)(v & 0xff);
+            data[i * 2 + 1] = (byte)((v >> 8) & 0xff);
+        }
+        return new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Stereo = false, Data = data,
+            LoopMode = AudioStreamWav.LoopModeEnum.Forward, LoopBegin = 0, LoopEnd = n,
+        };
+    }
+
     private static AudioStreamWav Make(float seconds, Func<float, float> tone, float noise, float noiseDecay, float lowpass,
         Func<float, float>? envelope = null)
     {

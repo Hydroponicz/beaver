@@ -35,7 +35,7 @@ project.godot, Beaver.csproj     Godot 4.7.2 C# project (Godot.NET.Sdk 4.7.2, ne
 scenes/Main.tscn                 Entry scene (GameWorld)
 debug/                           autoexec.cfg + quick_commands.cfg (dev console scripts, shipped)
 src/Core/        PURE C#         Log, EventBus, Profiler, NumberFormat
-src/Sim/         PURE C#         GameState, Simulation (fixed tick), commands, events, Economy, Upgrades (UpgradeDb + buy command), Progression (stats, challenges, XP/levels; runs on every emitted event), Players (saved pose)
+src/Sim/         PURE C#         GameState, Simulation (fixed tick), commands, events, Economy, Upgrades (UpgradeDb + buy command; tools and requirements), Progression (stats, challenges, XP/levels; runs on every emitted event), Players (saved pose)
 src/Save/        PURE C#         SaveSystem (JSON, atomic writes, .bak, migrations)
 src/DevConsole/  PURE C#         Console engine: [ConCommand], CVar<T>, parser, autocomplete
 src/Bootstrap/   Godot           Game autoload (owns everything, Quit saves), KeyBinds, AutoSave (continue at launch, autosave, "Saved" toast)
@@ -45,7 +45,7 @@ src/Player/      Godot           PlayerController (placeholder capsule), CameraR
 src/World/       Godot           GameWorld (builds the scene from the generated map), TerrainView (chunked LOD terrain + collision), SellArea (log yard), ToolShed (opens the shop)
 src/Trees/       Godot           TrunkMeshBuilder, BranchMeshBuilder, TreeView (standing), TreePiece (log), TreeManager, FellingGuide,
                                  ForestView (MultiMesh forest streaming + full-tree proxies), TreePrototypes (shared variant meshes)
-src/Tools/       Godot           AxeTool (swing state machine), ChopTargeting (raycast + aim assist), LogDragger (drag logs by the end)
+src/Tools/       Godot           IChopTool, AxeTool (swing state machine), ChainsawTool (continuous cuts + auto-limbing), ChopTargeting (raycast + aim assist), LogDragger (drag logs by the end)
 src/Fx/          Godot           FxManager (pooled particles/audio), SynthSounds (placeholder audio)
 src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints), LogInfoCard (size/weight/value card + bucking preview), Compass (log yard marker), ShopMenu (upgrade shop), PauseMenu (resume/settings/save/new world/quit), UiStyle (shared menu look), Toasts (slide-in notices), UpgradeAlerts ("you can afford" notices), ChallengeTracker (level/XP + active challenges)
 src/Sim/Trees/   PURE C#         TrunkGrid, Branches, TreeData, species db, ChopRules cvars, LogPricing, LogInfo (mass/value/weight class/split), tree commands/events

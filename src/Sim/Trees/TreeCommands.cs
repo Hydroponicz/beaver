@@ -50,9 +50,10 @@ public sealed record ClearTreesCommand : ISimCommand
 
 /// <summary>
 /// One tool hit on a tree. Height/Angle are tree-local (see <see cref="TrunkGrid"/>).
-/// Power scales the bite (1 = basic axe swing).
+/// Power scales the bite (1 = basic axe swing). Saw = a chainsaw pass: a thin kerf instead of a V notch
+/// (the saw sends many small passes per second).
 /// </summary>
-public sealed record ChopCommand(int TreeId, float Height, float Angle, float Power = 1f) : ISimCommand
+public sealed record ChopCommand(int TreeId, float Height, float Angle, float Power = 1f, bool Saw = false) : ISimCommand
 {
     public void Execute(SimContext ctx)
     {
@@ -73,7 +74,9 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
         };
         float bite = ChopRules.Bite.Value * Power / Math.Max(0.1f, tree.SpeciesDef.Hardness) * bonus;
 
-        float removed = grid.Chop(Height, Angle, bite, ChopRules.NotchHalfHeight.Value, ChopRules.NotchWiden.Value);
+        float removed = Saw
+            ? grid.Chop(Height, Angle, bite, ChopRules.SawKerf.Value, ChopRules.SawWiden.Value)
+            : grid.Chop(Height, Angle, bite, ChopRules.NotchHalfHeight.Value, ChopRules.NotchWiden.Value);
         tree.Hits++;
 
         if (tree.State == TreeState.Standing && tree.FaceAngle == null
@@ -89,7 +92,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
             ? grid.Weakest(0, grid.Bands)
             : piece.IsStump ? grid.Weakest(piece.Start, piece.End) : grid.Weakest(piece.Start + min, piece.End - min);
 
-        ctx.Emit(new TreeHit(TreeId, piece.Start, Height, Angle, removed, quality, fraction, ctx.PlayerId));
+        ctx.Emit(new TreeHit(TreeId, piece.Start, Height, Angle, removed, quality, fraction, ctx.PlayerId, Saw));
 
         if (tree.State == TreeState.Standing)
         {

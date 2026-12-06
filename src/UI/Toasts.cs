@@ -57,13 +57,18 @@ public partial class Toasts : CanvasLayer
         Log.Info($"[notice] {title}: {body}");
         if (!Enabled.Value || Instance == null) return;
         var t = Instance;
-        if (key != null)
-        {
-            t._waiting.RemoveAll(w => w.Key == key);
-            foreach (var e in t._shown)
-                if (e.Key == key) e.Age = Math.Max(e.Age, SlideIn + e.Stay); // fade the old one out now
-        }
+        if (key != null) Dismiss(key); // the old one fades out now
         t._waiting.Add((title, body, accent, stay ?? Duration.Value, key));
+    }
+
+    /// <summary>Fade out the notice with this key now (and drop it if it's still waiting).</summary>
+    public static void Dismiss(string key)
+    {
+        var t = Instance;
+        if (t == null) return;
+        t._waiting.RemoveAll(w => w.Key == key);
+        foreach (var e in t._shown)
+            if (e.Key == key) e.Age = Math.Max(e.Age, SlideIn + e.Stay);
     }
 
     private Entry Make(string title, string body, Color accent, float stay, string? key)

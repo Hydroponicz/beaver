@@ -42,7 +42,7 @@ Add after `--` in the editor's run arguments or on the command line:
 - `--console`: enable the console in exported builds
 - `--exec="give money 1M; noclip"`: run commands right after startup
 
-## Current commands (M0–M2)
+## Current commands (M0–M3)
 | Area | Commands |
 |---|---|
 | Console | `help`, `cvars`, `find`, `echo`, `clear`, `set`, `reset`, `toggle`, `alias`, `unalias`, `exec`, `bind`, `unbind`, `binds`, `delay`, `con.open`, `con.close`, `quick.reload` |
@@ -61,14 +61,16 @@ Add after `--` in the editor's run arguments or on the command line:
 | Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.limb [count] [id]`, `tree.logs` (butt/top positions, mass, branches, logs rescued from under the ground), `tree.buried` (branches inside the ground right now); vars `tree.*` (bury_snap, bury_depth, bury_interval, ground_rescue, sway, hinge_break, fall_push, impact_speed, spacing, branch_hitbox, snap_down) |
 | Felling guide | `guide.status`, `guide.reset`; vars `guide.felling` (0 off / 1 until learned / 2 always), `guide.learned`, `guide.learn_target`, `guide.focus_distance` |
 | Hints | `hints.list`, `hints.show <id>`, `hints.reset`; vars `hints.enabled`, `hints.read_speed` |
-| Chopping rules | vars `chop.*` (backcut_angle, bite, notch_height, notch_widen, clean_bonus, clean_angle, backcut_bonus, backcut_fell_depth, fell_threshold, buck_threshold, face_depth, min_log_bands) |
+| Chopping rules | vars `chop.*` (saw_kerf, saw_widen, backcut_angle, bite, notch_height, notch_widen, clean_bonus, clean_angle, backcut_bonus, backcut_fell_depth, fell_threshold, buck_threshold, face_depth, min_log_bands) |
+| Tools | `tool.equip axe\|chainsaw`, `tool.switch` (same as the switch tool button: Q / wheel / Triangle-Y) |
+| Chainsaw | `saw.status` (mode, target, next branch, cut speed), `saw.hold [1\|0]` (hold the trigger without input, for tests); vars `saw.*` (rate = cut depth m/s, interval, settle, reach, limb_radius, limb_interval, limb_first, move_cut, move_limb, shake, rumble, volume, sound, assist_mouse, assist_pad); `chop.saw_kerf`, `chop.saw_widen`. Test: `give money 1300; upgrade.buy chainsaw; tree.face; saw.hold 1` |
 | Axe | `axe.swing`, `axe.debug`; vars `axe.*` (windup, strike, recover, hitstop, hitstop_global, reach, power, move_mult, assist_mouse, assist_pad, shake, fov_kick, rumble) |
 | FX / audio | `fx.test`, `fx.crown_test [distance] [radius] [strength]` (crown-hits-the-ground burst); vars `fx.crown_burst`, `fx.crown_speed`, `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `fx.max_branches`, `fx.branch_life`, `fx.branch_pop`, `audio.volume` (0–1), `audio.mute`, `audio.chop_pitch_var`; aliases `mute` (toggle), `quiet` (20%), `loud` (80%). Tip: `bind m mute` |
 | Camera extras | `lookat x y z`; vars `cam.shake`, `cam.shake_angle`, `cam.shake_decay` |
 | Dragging logs | `drag.status` (mass, position, contacts), `drag.release`, `drag.grab [near\|butt\|top]` (walks you to the nearest free log and ties a rope; while already dragging it ties another rope without moving you); `drag.status` lists every rope; vars `cam.drag_*` (frame = pull the camera back so roped logs stay in view, max, tilt, raise, speed, margin; `drag.status` shows the pull-back); vars `drag.*` (shared_pull = ropes split your pull, extra_ropes = cheat ropes on top of upgrades, reach, rope = rope length, hand_height, stiffness, damping, max_force, break = stretch before it snaps, heavy = load at which you're slowest, slowest, slow_curve, light_speed = speed that still counts as Light (sprint allowed), leash, stuck_time, skid_friction, rope_thickness). `drag.status` shows STUCK and whether you stand on the log |
 | Selling | `sell.tp` (go to the log yard), `sell.prices` (value of every lying log), `sell.all` (cheat: sell all logs now); vars `sell.enabled`, `econ.price_mult`, `econ.unlimbed_mult` |
 | Timber card | `ui.log_info_now` (print what the card shows); vars `ui.log_info`, `ui.inspect_range`, `ui.cut_ring`, `ui.log_info_debug` (band numbers on the bucking preview), `drag.capacity_margin` (sets the "too heavy" line); `tree.measure [id]` (does the drawn trunk match the card?) |
-| Upgrades / shop | `upgrade.list`, `upgrade.buy <id>`, `upgrade.set <id> <level>` (free), `upgrade.reset`, `shop.open`, `shop.close`, `shop.tp`; var `shop.range`. Ids (`axe_edge`, `axe_handle`, `rope`, `extra_ropes`) and prices are in `data/upgrades.json`. `axe.power` and `drag.max_force` stay as tuning multipliers on top of upgrades |
+| Upgrades / shop | `upgrade.list`, `upgrade.buy <id>`, `upgrade.set <id> <level>` (free), `upgrade.reset`, `shop.open`, `shop.close`, `shop.tp`; var `shop.range`. Ids (`chainsaw` (a tool: bought once), `saw_chain` (needs the chainsaw), `axe_edge`, `axe_handle`, `rope`, `extra_ropes`) and prices are in `data/upgrades.json`. `axe.power` and `drag.max_force` stay as tuning multipliers on top of upgrades |
 | Navigation / HUD | vars `ui.compass`, `ui.compass_hide_near`, `ui.compass_span`, `ui.yard_beacon`, `ui.yard_beacon_near`, `ui.callouts` (center-screen "Clean!/TIMBER!/Bucked!" callouts, off by default) |
 | Test helpers | `tree.face [id] [distance]` (walk up to a tree and aim at it), `log.face [fraction] [distance]` (stand beside the nearest log and aim at that point along it) |
 | Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` (perf panel, top-left) |

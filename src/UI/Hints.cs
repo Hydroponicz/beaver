@@ -157,7 +157,7 @@ public partial class Hints : Control
     public override void _Process(double delta)
     {
         // Poll-based trigger: first time the crosshair is on a standing tree.
-        if (PlayerController.Local?.Axe.Target is { IsBranch: false } t && TreeManagerData(t.TreeId)?.State == TreeState.Standing)
+        if (PlayerController.Local?.Tool.Target is { IsBranch: false } t && TreeManagerData(t.TreeId)?.State == TreeState.Standing)
             Show("chop");
 
         if (_current == null)

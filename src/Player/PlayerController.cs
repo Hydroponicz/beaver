@@ -37,6 +37,10 @@ public partial class PlayerController : CharacterBody3D
 
     public CameraRig Rig { get; private set; } = null!;
     public Beaver.Tools.AxeTool Axe { get; private set; } = null!;
+    /// <summary>The chainsaw (always created; usable once bought).</summary>
+    public Beaver.Tools.ChainsawTool Saw { get; private set; } = null!;
+    /// <summary>The tool in your hands right now: the HUD, timber card and felling guide read its target.</summary>
+    public Beaver.Tools.IChopTool Tool => Saw.Equipped ? Saw : Axe;
     public Beaver.Tools.LogDragger Dragger { get; private set; } = null!;
     public Knockdown Knockdown { get; private set; } = null!;
 
@@ -90,6 +94,8 @@ public partial class PlayerController : CharacterBody3D
 
         Axe = new Beaver.Tools.AxeTool { Name = "Axe" };
         AddChild(Axe);
+        Saw = new Beaver.Tools.ChainsawTool { Name = "Chainsaw" };
+        AddChild(Saw);
         Dragger = new Beaver.Tools.LogDragger { Name = "Dragger" };
         AddChild(Dragger);
         Knockdown = new Knockdown { Name = "Knockdown" };
@@ -106,6 +112,7 @@ public partial class PlayerController : CharacterBody3D
         Game.Instance.SetMouseCaptured(true);
         Game.Instance.BeforeSave += RecordPose;
         Game.Instance.Events.Subscribe<Beaver.Sim.StateLoaded>(OnStateLoaded);
+        Game.Instance.Events.Subscribe<Beaver.Sim.UpgradeChanged>(OnUpgradeChanged);
         RestorePose();
     }
 
@@ -116,7 +123,49 @@ public partial class PlayerController : CharacterBody3D
         Game.Instance.Sim.Execute(new Beaver.Sim.SetPlayerPoseCommand(p.X, p.Y, p.Z, Rig.Yaw));
     }
 
-    private void OnStateLoaded(Beaver.Sim.StateLoaded e) => CallDeferred(MethodName.RestorePose);
+    private void OnStateLoaded(Beaver.Sim.StateLoaded e)
+    {
+        CallDeferred(MethodName.RestorePose);
+        if (!OwnsChainsaw) Equip(Axe);
+    }
+
+    // ------------------------------------------------------------------ tools
+
+    public bool OwnsChainsaw => Beaver.Sim.UpgradeDb.Owns(Game.Instance.Sim.State, "chainsaw");
+
+    /// <summary>Put one tool in your hands (the other goes away).</summary>
+    public void Equip(Beaver.Tools.IChopTool tool)
+    {
+        if (tool == Saw && !OwnsChainsaw) tool = Axe;
+        Axe.Equipped = tool == Axe;
+        Saw.Equipped = tool == Saw;
+        FaceCamera = false;
+        SpeedMultiplier = 1f;
+    }
+
+    /// <summary>Axe ↔ chainsaw (Q / mouse wheel / Triangle-Y). Tells you where to get the saw if you don't have it.</summary>
+    public void SwitchTool()
+    {
+        if (!OwnsChainsaw)
+        {
+            var price = Beaver.Sim.UpgradeDb.Get("chainsaw")?.CostAt(0) ?? 0;
+            Beaver.UI.Hud.Instance?.Flash($"No chainsaw yet: Tool Shed, {Beaver.Core.NumberFormat.Money(price).Replace(".00", "")}", new Color("F2B544"), 2f);
+            return;
+        }
+        Equip(Tool == Axe ? Saw : Axe);
+        Beaver.UI.Hud.Instance?.Flash(Tool.ToolName, new Color("F07A1A"), 0.8f);
+    }
+
+    private void OnUpgradeChanged(Beaver.Sim.UpgradeChanged e)
+    {
+        if (e.UpgradeId != "chainsaw") return;
+        if (e.Level > e.Previous && e.PlayerId == Beaver.Sim.Simulation.LocalPlayerId)
+        {
+            Equip(Saw); // a new toy goes straight into your hands
+            Beaver.UI.Hints.Instance?.Show("chainsaw");
+        }
+        else if (!OwnsChainsaw) Equip(Axe);
+    }
 
     /// <summary>Move to the saved position (never under the ground), or stay at the spawn if there is none.</summary>
     private void RestorePose()
@@ -146,6 +195,7 @@ public partial class PlayerController : CharacterBody3D
     {
         Game.Instance.BeforeSave -= RecordPose;
         Game.Instance.Events.Unsubscribe<Beaver.Sim.StateLoaded>(OnStateLoaded);
+        Game.Instance.Events.Unsubscribe<Beaver.Sim.UpgradeChanged>(OnUpgradeChanged);
         MaxSlope.Changed -= ApplyFloorSettings;
         SnapLength.Changed -= ApplyFloorSettings;
         CameraRig.FirstPerson.Changed -= UpdateBodyVisibility;
@@ -167,6 +217,11 @@ public partial class PlayerController : CharacterBody3D
         if (e.IsActionPressed(Actions.Pause))
         {
             Beaver.UI.PauseMenu.Open();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (e.IsActionPressed(Actions.SwitchTool) && !Dragger.IsDragging && !Knockdown.IsDown)
+        {
+            SwitchTool();
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseButton { Pressed: true } && Godot.Input.MouseMode != Godot.Input.MouseModeEnum.Captured)
@@ -267,6 +322,26 @@ public partial class PlayerController : CharacterBody3D
 
     private static PlayerController Require() =>
         Local ?? throw new System.InvalidOperationException("No player in the scene.");
+
+    [ConCommand("tool.equip", "Hold a tool: tool.equip axe|chainsaw (the chainsaw must be bought)")]
+    private static string EquipCmd(string tool)
+    {
+        var p = Local;
+        if (p == null) return "No player.";
+        bool saw = tool.StartsWith("c", System.StringComparison.OrdinalIgnoreCase) || tool.StartsWith("s", System.StringComparison.OrdinalIgnoreCase);
+        if (saw && !p.OwnsChainsaw) return "You don't own the chainsaw (give money 1200; upgrade.buy chainsaw).";
+        p.Equip(saw ? p.Saw : p.Axe);
+        return $"Holding the {p.Tool.ToolName.ToLowerInvariant()}.";
+    }
+
+    [ConCommand("tool.switch", "Swap tools, like pressing the switch tool button")]
+    private static string SwitchCmd()
+    {
+        var p = Local;
+        if (p == null) return "No player.";
+        p.SwitchTool();
+        return $"Holding the {p.Tool.ToolName.ToLowerInvariant()}.";
+    }
 
     [ConCommand("noclip", "Toggle fly mode (Space = up, Shift/L3 = down)")]
     private static string NoclipCmd()

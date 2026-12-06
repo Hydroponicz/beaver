@@ -25,7 +25,9 @@ public class NumberFormatTests
     [InlineData(0, "$0.00")]
     [InlineData(33.629, "$33.62")]
     [InlineData(999.999, "$999.99")]
-    [InlineData(1234, "$1.23K")]
+    [InlineData(1234, "$1,234.00")]
+    [InlineData(9999.999, "$9,999.99")]
+    [InlineData(12345, "$12.3K")]
     [InlineData(-5.5, "-$5.50")]
     public void FormatsMoney(double value, string expected) => Assert.Equal(expected, NumberFormat.Money(value));
 

@@ -16,6 +16,7 @@ public partial class Hud : CanvasLayer
     private Label _flash = null!;
     private Tween? _flashTween;
     private Label _money = null!;
+    private Label _tool = null!;
     private double _moneyShown;
     private Tween? _moneyTween;
 
@@ -62,6 +63,15 @@ public partial class Hud : CanvasLayer
         _flash.SetAnchorsPreset(Control.LayoutPreset.Center);
         _flash.Modulate = new Color(1, 1, 1, 0);
         root.AddChild(_flash);
+
+        // Which tool you hold, bottom right (only once you own more than one).
+        _tool = MakeLabel(20);
+        _tool.HorizontalAlignment = HorizontalAlignment.Right;
+        _tool.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+        _tool.GrowHorizontal = Control.GrowDirection.Begin;
+        _tool.GrowVertical = Control.GrowDirection.Begin;
+        _tool.Position = new Vector2(-24, -48);
+        root.AddChild(_tool);
 
         root.AddChild(new Compass { Name = "Compass" });
         root.AddChild(new ChallengeTracker { Name = "Challenges" });
@@ -163,14 +173,25 @@ public partial class Hud : CanvasLayer
         _money.Text = NumberFormat.Money(_moneyShown);
 
         bool blocked = Game.Instance.GameplayInputBlocked;
-        var axe = PlayerController.Local?.Axe;
-        bool hasTarget = !blocked && axe?.Target != null;
+        var tool = PlayerController.Local?.Tool;
+        bool hasTarget = !blocked && tool?.Target != null;
 
         var size = hasTarget ? 10f : 6f;
         _reticle.Visible = !blocked;
         _reticle.Size = new Vector2(size, size);
         _reticle.Position = (GetViewport().GetVisibleRect().Size - _reticle.Size) * 0.5f;
         _reticle.Modulate = hasTarget ? new Color("F2B544") : Colors.White;
+
+        var player = PlayerController.Local;
+        _tool.Visible = !blocked && player != null && player.OwnsChainsaw;
+        if (_tool.Visible)
+        {
+            string other = player!.Tool == player.Saw ? "Axe" : "Chainsaw";
+            _tool.Text = $"{player.Tool.ToolName}    [{InputPrompts.For(Actions.SwitchTool)}] {other}";
+            var vp = GetViewport().GetVisibleRect().Size;
+            _tool.ResetSize();
+            _tool.Position = new Vector2(vp.X - _tool.Size.X - 24f, vp.Y - _tool.Size.Y - 24f);
+        }
 
         var dragger = PlayerController.Local?.Dragger;
         string text = "";
@@ -181,7 +202,7 @@ public partial class Hud : CanvasLayer
         }
         else if (!blocked)
         {
-            if (hasTarget) text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";
+            text = tool?.PromptText() ?? "";
             string rope = dragger?.PromptText() ?? "";
             if (rope.Length > 0) text += (text.Length > 0 ? "    " : "") + rope;
             if (Beaver.World.ToolShed.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Tool shed";

@@ -14,7 +14,7 @@ namespace Beaver.Tools;
 /// contact (hit-stop) → recover. The hit is decided at contact, so you can adjust aim during
 /// the windup. Placeholder model until we have the Meshy axe and character animations.
 /// </summary>
-public partial class AxeTool : Node3D
+public partial class AxeTool : Node3D, IChopTool
 {
     private static readonly CVar<float> Windup = new CVar<float>("axe.windup", 0.16f, "Swing windup time (s)").WithRange(0.01f, 2f);
     private static readonly CVar<float> Strike = new CVar<float>("axe.strike", 0.07f, "Swing strike time (s)").WithRange(0.01f, 1f);
@@ -54,6 +54,34 @@ public partial class AxeTool : Node3D
     private double _globalHitstopUntil;
 
     public ChopTarget? Target { get; private set; }
+    public string ToolName => "Axe";
+
+    private bool _equipped = true;
+    /// <summary>False while another tool (the chainsaw) is out: hidden, no target, no swinging.</summary>
+    public bool Equipped
+    {
+        get => _equipped;
+        set
+        {
+            if (_equipped == value) return;
+            _equipped = value;
+            Visible = value;
+            if (!value)
+            {
+                Target = null;
+                if (_marker != null) _marker.Visible = false;
+                if (_phase != Phase.Idle && _pivot != null) Begin(Phase.Idle, Pose(IdlePose));
+                if (_pivot != null) _pivot.Quaternion = Pose(IdlePose);
+                _phase = Phase.Idle;
+            }
+        }
+    }
+
+    public string PromptText()
+    {
+        if (Target is not { } t) return "";
+        return $"[{InputPrompts.For(Actions.Primary)}] {(t.IsBranch ? "Limb" : "Chop")}";
+    }
 
     public override void _Ready()
     {
@@ -97,6 +125,7 @@ public partial class AxeTool : Node3D
     public override void _Process(double delta)
     {
         float dt = (float)delta;
+        if (!_equipped) return;
         bool blocked = Game.Instance.GameplayInputBlocked;
         bool wantSwing = !blocked && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown && Godot.Input.IsActionPressed(Actions.Primary)
                          && (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured || InputDevices.Instance.Kind == InputDeviceKind.Gamepad);

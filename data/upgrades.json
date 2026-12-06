@@ -1,8 +1,26 @@
 // Upgrade tracks sold at the tool shed. values[n] = stat multiplier at level n (values[0] = what you start with),
-// costs[n] = price to go from level n to n+1. Stats: axe_power (chop depth per hit), swing_speed, rope_pull, rope_count (ropes you can tie at once).
+// costs[n] = price to go from level n to n+1. Stats: axe_power (chop depth per hit), swing_speed, rope_pull, rope_count (ropes you can tie at once),
+// chainsaw (tool: 0 = not owned, 1 = owned), saw_speed (chainsaw cutting speed).
+// kind "tool": a one-off purchase, values [0, 1]. requires: id that must be owned first (hidden as locked until then).
 // Tune live: upgrade.set <id> <level>, give money <n>.
 {
   "upgrades": [
+    {
+      "id": "chainsaw", "order": -10, "kind": "tool",
+      "name": "Chainsaw",
+      "description": "Saws through trunks in seconds and strips branches as you walk along a log. Switch tools anytime.",
+      "stat": "chainsaw", "format": "{0:0}",
+      "values": [0, 1],
+      "costs":  [1200]
+    },
+    {
+      "id": "saw_chain", "order": -9, "requires": "chainsaw",
+      "name": "Sharper Chain",
+      "description": "The chainsaw cuts faster: felling, bucking and limbing.",
+      "stat": "saw_speed", "format": "{0:0.##}× saw speed",
+      "values": [1, 1.3, 1.7, 2.2],
+      "costs":  [300, 800, 1900]
+    },
     {
       "id": "axe_edge", "order": 0,
       "name": "Sharper Edge",

@@ -139,7 +139,7 @@ public partial class LogInfoCard : Control
         if (player.Dragger.Dragged is { } dragged && IsInstanceValid(dragged))
             return Resolve(trees, dragged.TreeId, dragged.Span.Start, dragging: true, cut: null);
 
-        if (player.Axe?.Target is { } t && !t.IsBranch)
+        if (player.Tool?.Target is { } t && !t.IsBranch)
         {
             (int, TreePiece)? cut = null;
             if (t.Frame is TreePiece piece && trees.Data(t.TreeId) is { } td)

@@ -24,12 +24,20 @@ public partial class UpgradeAlerts : Node
     {
         Game.Instance.Events.Subscribe<MoneyChanged>(OnMoneyChanged);
         Game.Instance.Events.Subscribe<StateLoaded>(OnStateLoaded);
+        Game.Instance.Events.Subscribe<UpgradeChanged>(OnUpgradeChanged);
     }
 
     public override void _ExitTree()
     {
         Game.Instance.Events.Unsubscribe<MoneyChanged>(OnMoneyChanged);
         Game.Instance.Events.Unsubscribe<StateLoaded>(OnStateLoaded);
+        Game.Instance.Events.Unsubscribe<UpgradeChanged>(OnUpgradeChanged);
+    }
+
+    /// <summary>You went shopping: the "you can afford" list is out of date, so it goes.</summary>
+    private void OnUpgradeChanged(UpgradeChanged e)
+    {
+        if (e.Level > e.Previous) Toasts.Dismiss("upgrades");
     }
 
     private void OnStateLoaded(StateLoaded e) => _told.Clear();
@@ -41,6 +49,7 @@ public partial class UpgradeAlerts : Node
         var fresh = new List<(UpgradeDef Def, double Cost)>();
         foreach (var def in UpgradeDb.All)
         {
+            if (!UpgradeDb.Unlocked(state, def)) continue; // upgrades for a tool you don't own yet
             int level = UpgradeDb.Level(state, def.Id);
             if (def.CostAt(level) is not double cost) continue;
             if (e.Previous >= cost || e.Current < cost) continue; // only when you cross the price

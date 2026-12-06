@@ -14,6 +14,7 @@
     { "id": "sell",     "until": "sold",       "text": "Drag logs into the LOG YARD behind camp to sell them. Limbed logs pay more!" },
     { "id": "limbed",                          "text": "Limbed! Chop across the log to cut it shorter, and walk into logs to roll them out of the way." },
     { "id": "ropes",                           "text": "Two logs on two ropes! They share your pull, so heavy ones slow you more. Aim at a roped log and press [{interact}] to untie just that one; aim at nothing to let go of all." },
+    { "id": "chainsaw", "until": "limbed", "maxSeconds": 25, "text": "Chainsaw! Hold [{primary}] on a trunk to saw through it. Next to a fallen tree, hold it and walk along the log: it strips every branch in reach. [{switch_tool}] swaps back to the axe." },
     { "id": "shop",     "until": "shop_opened", "maxSeconds": 20, "text": "First sale! Spend your money at the TOOL SHED next to the log yard: press [{interact}] there for a sharper axe, a lighter handle or a stronger rope." }
   ]
 }

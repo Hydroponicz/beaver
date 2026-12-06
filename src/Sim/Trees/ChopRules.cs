@@ -28,6 +28,10 @@ public static class ChopRules
         new CVar<float>("chop.buck_threshold", 0.58f, "A lying log splits when a cross-section drops below this fraction").WithRange(0.01f, 0.95f);
     public static readonly CVar<float> FaceNotchDepth =
         new CVar<float>("chop.face_depth", 0.2f, "Notch depth (fraction of radius) that locks the fall direction").WithRange(0.01f, 1f);
+    public static readonly CVar<float> SawKerf =
+        new CVar<float>("chop.saw_kerf", 0.035f, "Half-height of a chainsaw cut (m): much thinner than an axe notch").WithRange(0.005f, 0.5f);
+    public static readonly CVar<float> SawWiden =
+        new CVar<float>("chop.saw_widen", 0.1f, "How much a chainsaw cut widens as it deepens").WithRange(0f, 3f);
     public static readonly CVar<int> MinLogBands =
         new CVar<int>("chop.min_log_bands", 6, "Shortest log piece allowed when bucking (bands of 5 cm)").WithRange(2, 100);
 }

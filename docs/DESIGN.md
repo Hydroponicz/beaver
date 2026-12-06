@@ -27,7 +27,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 | Tier | Player does by hand | Becomes automated by |
 |---|---|---|
 | 1. Axe | Fell, limb, buck small trees | Hired choppers |
-| 2. Chainsaw | Fell bigger trees faster | Chainsaw crews |
+| 2. Chainsaw | Fell and buck faster, strip branches by walking along the log | Chainsaw crews |
 | 3. Skidding/forwarding | Drive forwarder/skidder | NPC drivers |
 | 4. Cable yarding | Operate yarder on slopes | NPC operators |
 | 5. Harvester | Operate cut-to-length harvester | NPC operators |
@@ -68,7 +68,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 | M0 | Foundation: project, input, debug console, events, save skeleton, sim/display split | Console + device switching work |
 | M1 | The Chop: one procedural tree, notching, chips, felling | Is chopping one tree fun for 2 minutes? |
 | M2 | Core loop: forest, wood, selling, axe upgrades | Fun for 15 minutes? |
-| M3 | Chainsaw + data-driven upgrades | Feels like a power spike? |
+| M3 | Chainsaw (auto-limbing), Foreman's Office orders, skill tree | Feels like a power spike? Short goals keep you going? |
 | M4 | First automation: hired choppers, wages | Automation feels rewarding, not like losing the fun |
 | M5 | Vehicles: skidder/forwarder, trucking, NPC drivers, roads | Driving fun; NPCs remove the chore |
 | M6 | Sawmill + first factory (idle layer) | |
@@ -201,6 +201,15 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Steeper slowdown curve: speed = 1 → 25% at ~1.5 t (the 'too heavy' line), shaped so medium logs already slow you (`drag.slow_curve` 0.6). A 450 kg log: 2.9 m/s (was 5.4 sprinting); 900 kg: 2.0 m/s; 1.5 t: 1.1 m/s.
   - Stronger Rope multiplies the heavy point, so each level is felt: the same 450 kg log goes 3.2 m/s at level 1 and 3.7 m/s walking / 6.2 m/s sprinting at level 4.
   - Light now means "at least 80% speed" (`drag.light_speed`): ~170 kg at base pull, more with the rope.
+
+- 2026-12-06 — **M3 starts: the chainsaw at $1,200, and the Foreman's Office next.** Producer got bored around $174 after a few rope upgrades. Claude's read: no new verbs after the first purchases, the next goal far away and invisible, every log worth about the same, and walking back and forth getting longer. Decisions (they replace the $2,000 price and the proposals in the 2026-12-05 "finish M2 first" entry):
+  - **One chainsaw, $1,200** at the Tool Shed. No old/pro tiers. Still no fuel or chain wear. Shown in the shop from the start (in red until you can afford it) so it works as the next goal.
+  - **Its job is automating the chore, not big trees.** Hold the button next to a felled log and it strips every branch within ~1.9 m, so limbing becomes "walk along the log". On lying logs it limbs first and only saws the trunk once no branch is in reach (real practice: limb, then buck), and only after you hold the aim on one spot for a moment, so walking along a log doesn't score it. It also fells and bucks: a thin kerf at ~0.1 m/s, about 2–3 s for a 45 cm pine against ~20 s of axe swings. No rare big old trees for now.
+  - **One upgrade track for it, Sharper Chain** (1.3× / 1.7× / 2.2× cut speed, $300 / $800 / $1,900). It shows as Locked ("Needs the Chainsaw") until you own the saw; "you can afford" notices skip locked upgrades.
+  - **Tool switching:** Q / mouse wheel / Triangle-Y swaps axe ↔ chainsaw; buying the saw puts it in your hands and shows a hint. The axe stays (some players will like it; the skill tree can give it a reason later).
+  - **No placeable log deck:** producer, it goes against later hauling with log trucks and building roads. The long walk is a problem trucks (M5) solve, not a building.
+  - **Next: orders at a Foreman's Office** (a new building near the yard and shed). Orders like "the mill wants 3 birch logs over 4 m: +$120" give short goals and make logs differ (species, length, limbed). Data-driven, run in the sim, controller-first board UI.
+  - Money now shows exact up to $9,999.99 ("$1,200.00", not "$1.20K"); the K/M suffixes start at $10,000.
 
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
