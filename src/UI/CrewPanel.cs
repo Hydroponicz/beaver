@@ -8,7 +8,7 @@ using Godot;
 namespace Beaver.UI;
 
 /// <summary>
-/// The Crew tab of the Foreman's Office board: hire woodcutters (up to the cap), see what each is doing,
+/// The bunkhouse's crew list (inside <see cref="CrewBoard"/>): hire woodcutters (up to the cap), see what each is doing,
 /// switch hauling on/off per worker, and let them go (asks twice). Controller-first: every action is a button.
 /// Rows are rebuilt only when the crew changes; their text refreshes a few times a second.
 /// </summary>

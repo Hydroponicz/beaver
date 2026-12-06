@@ -94,7 +94,7 @@ public partial class WorkerManager : Node3D
             $"They fell and limb trees near the log yard. Wages {NumberFormat.Money(WorkerDb.Settings.WagePerDay)} a day.", Accent);
     }
 
-    private void OnFired(WorkerFired e) => Toasts.Show($"{e.Name} left your crew", "Hire someone new at the Foreman's Office.", UiStyle.Dim);
+    private void OnFired(WorkerFired e) => Toasts.Show($"{e.Name} left your crew", "Hire someone new at the bunkhouse.", UiStyle.Dim);
 
     private void OnWages(WagesPaid e)
     {

@@ -8,12 +8,13 @@ public sealed record NewDay(int Day) : SimEvent;
 
 /// <summary>
 /// The in-game calendar: <see cref="GameState.Day"/> and the seconds into it. Days are what wages are paid by.
-/// There is no day/night lighting yet; the clock only drives the economy.
+/// A day is 30 real minutes. There is no day/night lighting yet; the clock only drives the economy.
+/// Planned (producer): 20 minutes of daylight, then 10 minutes of night, within the same 30-minute day.
 /// </summary>
 public sealed class DayClock : ISimSystem
 {
     public static readonly CVar<float> DayLength =
-        new CVar<float>("time.day_length", 600f, "Length of an in-game day in real seconds (wages are paid every day)").WithRange(10f, 36000f);
+        new CVar<float>("time.day_length", 1800f, "Length of an in-game day in real seconds (wages are paid every day). Later: 20 min daylight + 10 min night").WithRange(10f, 36000f);
 
     public string Name => "DayClock";
     public static double Length => DayLength.Value;

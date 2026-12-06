@@ -41,6 +41,10 @@ public sealed class WorkerSystem : ISimSystem
         switch (w.Task)
         {
             case WorkerTask.Unpaid:
+                {
+                    var (hx, hz) = WorkerDb.Home(ctx.World);
+                    MoveTo(ctx, w, hx + (w.Id % 3 - 1) * 0.8f, hz, S.WalkSpeed, dt); // wait at the bunkhouse
+                }
                 if (state.Money >= S.WagePerDay && Economy.TrySpend(ctx, S.WagePerDay, "wages"))
                 {
                     Reset(w);

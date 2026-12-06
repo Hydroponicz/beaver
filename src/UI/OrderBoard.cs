@@ -34,11 +34,6 @@ public partial class OrderBoard : CanvasLayer
     private int _armedDrop = -1;
     private double _armedUntil;
     private bool _dirty;
-    private VBoxContainer _ordersPage = null!;
-    private CrewPanel _crew = null!;
-    private Button _tabOrders = null!, _tabCrew = null!;
-    private Label _hint = null!;
-    private bool _crewTab;
 
     public bool IsOpen => _root.Visible;
     public ulong ClosedFrame { get; private set; }
@@ -79,38 +74,22 @@ public partial class OrderBoard : CanvasLayer
         var header = new HBoxContainer();
         header.AddChild(UiStyle.Label("Foreman's Office", 30, Colors.White));
         header.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        _hint = UiStyle.Label("", 16, Dim);
-        _hint.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        header.AddChild(_hint);
+        var hint = UiStyle.Label("Sell fitting logs at the log yard", 16, Dim);
+        hint.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        header.AddChild(hint);
         box.AddChild(header);
-
-        // Tabs: Orders | Crew (also switched with the tool-switch button, Q / Triangle-Y).
-        var tabs = new HBoxContainer();
-        tabs.AddThemeConstantOverride("separation", 8);
-        _tabOrders = UiStyle.Button("Orders");
-        _tabCrew = UiStyle.Button("Crew");
-        foreach (var t in new[] { _tabOrders, _tabCrew }) { t.CustomMinimumSize = new Vector2(150, 42); tabs.AddChild(t); }
-        _tabOrders.Pressed += () => ShowTab(false);
-        _tabCrew.Pressed += () => ShowTab(true);
-        box.AddChild(tabs);
         box.AddChild(new HSeparator());
 
-        _ordersPage = new VBoxContainer();
-        _ordersPage.AddThemeConstantOverride("separation", 12);
-        box.AddChild(_ordersPage);
         _takenTitle = UiStyle.Label("", 20, Accent);
-        _ordersPage.AddChild(_takenTitle);
+        box.AddChild(_takenTitle);
         _taken = new VBoxContainer();
         _taken.AddThemeConstantOverride("separation", 10);
-        _ordersPage.AddChild(_taken);
-        _ordersPage.AddChild(new HSeparator());
-        _ordersPage.AddChild(UiStyle.Label("On the board", 20, Accent));
+        box.AddChild(_taken);
+        box.AddChild(new HSeparator());
+        box.AddChild(UiStyle.Label("On the board", 20, Accent));
         _offers = new VBoxContainer();
         _offers.AddThemeConstantOverride("separation", 10);
-        _ordersPage.AddChild(_offers);
-
-        _crew = new CrewPanel { Visible = false, Status = ShowStatus };
-        box.AddChild(_crew);
+        box.AddChild(_offers);
 
         box.AddChild(new HSeparator());
         _status = UiStyle.Label(" ", 18, Dim);
@@ -141,9 +120,8 @@ public partial class OrderBoard : CanvasLayer
 
         var state = Game.Instance.Sim.State;
         var taken = Orders.Taken(state).OrderBy(o => o.Id).ToList();
-        int maxTaken = Orders.MaxTaken(state);
-        bool full = taken.Count >= maxTaken;
-        _takenTitle.Text = $"Your orders ({taken.Count}/{maxTaken})";
+        bool full = taken.Count >= OrderDb.MaxTaken;
+        _takenTitle.Text = $"Your orders ({taken.Count}/{OrderDb.MaxTaken})";
         if (taken.Count == 0) _taken.AddChild(UiStyle.Label("None yet: take one from the board below.", 17, Dim));
         foreach (var o in taken)
         {
@@ -187,7 +165,7 @@ public partial class OrderBoard : CanvasLayer
         var what = UiStyle.Label(Capitalize(o.Describe()), 17, new Color(1, 1, 1, 0.85f));
         what.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         info.AddChild(what);
-        string reward = $"+{NumberFormat.Money(Orders.BonusFor(Game.Instance.Sim.State, o))} bonus   +{o.Xp:0} XP";
+        string reward = $"+{NumberFormat.Money(o.Bonus)} bonus   +{o.Xp:0} XP";
         info.AddChild(UiStyle.Label(progress.Length > 0 ? $"{progress}      {reward}" : reward, 17, Good));
         line.AddChild(info);
         button.CustomMinimumSize = new Vector2(170, 54);
@@ -206,7 +184,6 @@ public partial class OrderBoard : CanvasLayer
 
     private void FocusBest()
     {
-        if (_crewTab) { _crew.FocusBest(); return; }
         var buttons = AllButtons();
         var take = buttons.FirstOrDefault(b => !b.Disabled && b.GetMeta("key").AsString().StartsWith("take:"));
         (take ?? buttons.FirstOrDefault(b => !b.Disabled) ?? _close).GrabFocus();
@@ -266,31 +243,12 @@ public partial class OrderBoard : CanvasLayer
     }
 
     private void UpdateFooter() =>
-        _footer.Text = $"[{InputPrompts.For("ui_accept")}] {(_crewTab ? "Select" : "Take / drop")}    [{InputPrompts.For(Actions.SwitchTool)}] {(_crewTab ? "Orders" : "Crew")}    [{InputPrompts.For("ui_cancel")}] Close";
+        _footer.Text = $"[{InputPrompts.For("ui_accept")}] Take / drop    [{InputPrompts.For("ui_cancel")}] Close";
 
-    /// <summary>Switch between the order board and the crew.</summary>
-    private void ShowTab(bool crew)
-    {
-        _crewTab = crew;
-        _ordersPage.Visible = !crew;
-        _crew.Visible = crew;
-        _hint.Text = crew ? "Woodcutters work while you do" : "Sell fitting logs at the log yard";
-        foreach (var (tab, on) in new[] { (_tabOrders, !crew), (_tabCrew, crew) })
-            foreach (var key in new[] { "font_color", "font_focus_color", "font_hover_color" })
-                tab.AddThemeColorOverride(key, on ? Accent : Dim);
-        if (crew) _crew.Opened();
-        else _dirty = true;
-        UpdateFooter();
-        CallDeferred(MethodName.FocusBest);
-    }
-
-    public static void Open() => Open(false);
-
-    public static void Open(bool crew)
+    public static void Open()
     {
         var b = Instance;
-        if (b == null) return;
-        if (b.IsOpen) { b.ShowTab(crew); return; }
+        if (b == null || b.IsOpen) return;
         Game.Instance.Sim.Execute(new RefillOrdersCommand());
         Game.Instance.PumpSimEvents();
         b._armedDrop = -1;
@@ -298,7 +256,7 @@ public partial class OrderBoard : CanvasLayer
         b._status.Text = " ";
         Game.Instance.BlockGameplayInput(b);
         b.Rebuild();
-        b.ShowTab(crew);
+        b.CallDeferred(MethodName.FocusBest);
         Hints.Instance?.Complete("orders_opened");
     }
 
@@ -327,20 +285,12 @@ public partial class OrderBoard : CanvasLayer
             Close();
             GetViewport().SetInputAsHandled();
         }
-        else if (e is not InputEventMouseButton && e.IsActionPressed(Actions.SwitchTool) && !e.IsEcho())
-        {
-            ShowTab(!_crewTab);
-            GetViewport().SetInputAsHandled();
-        }
     }
 
     // ------------------------------------------------------------------ console
 
     [ConCommand("orders.open", "Open the Foreman's Office order board (anywhere)")]
     private static string OpenCmd() { Open(); return Instance == null ? "No order board." : "Order board open."; }
-
-    [ConCommand("crew.open", "Open the Foreman's Office on the Crew tab (anywhere)")]
-    private static string CrewOpenCmd() { Open(true); return Instance == null ? "No order board." : "Crew tab open."; }
 
     [ConCommand("orders.close", "Close the order board")]
     private static string CloseCmd()
@@ -356,7 +306,7 @@ public partial class OrderBoard : CanvasLayer
         var state = Game.Instance.Sim.State;
         if (state.Orders.Count == 0) return "No orders yet (orders.open or orders.reroll fills the board).";
         return string.Join("\n", state.Orders.OrderBy(o => !o.Taken).ThenBy(o => o.Id).Select(o =>
-            $"  #{o.Id,-3} {(o.Taken ? $"TAKEN {o.Delivered}/{o.Count}" : "offer"),-11} {o.Client,-16} {o.Describe()}  +{NumberFormat.Money(Orders.BonusFor(state, o))} +{o.Xp:0} XP  [{o.Template}]"));
+            $"  #{o.Id,-3} {(o.Taken ? $"TAKEN {o.Delivered}/{o.Count}" : "offer"),-11} {o.Client,-16} {o.Describe()}  +{NumberFormat.Money(o.Bonus)} +{o.Xp:0} XP  [{o.Template}]"));
     }
 
     [ConCommand("orders.take", "Take an order: orders.take <id> (see orders.list)")]

@@ -148,7 +148,7 @@ public partial class Hints : Control
         var state = Game.Instance.Sim.State;
         if (state.GetStat(Stats.LogsSold) >= 3 && !Orders.Taken(state).Any()) Show("orders");
         // Later, once you could afford a few days of wages, point at hiring.
-        else if (state.GetStat(Stats.LogsSold) >= 10 && state.Workers.Count == 0 && state.Money >= WorkerDb.Settings.WagePerDay * 3) Show("crew");
+        else if (state.GetStat(Stats.LogsSold) >= 10 && state.Workers.Count == 0 && state.Money >= WorkerDb.Settings.WagePerDay) Show("crew");
     }
 
     private void OnBranchCut(BranchCut e) { if (e.PlayerId == Simulation.LocalPlayerId) Complete("branch_cut"); }

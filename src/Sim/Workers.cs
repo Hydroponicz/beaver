@@ -56,7 +56,7 @@ public sealed class WorkerSettings
     public int MaxWorkers { get; set; } = 4;
     public int MinLevel { get; set; } = 1;
     /// <summary>Paid for each worker at the start of every in-game day (hiring pays the rest of today).</summary>
-    public double WagePerDay { get; set; } = 60;
+    public double WagePerDay { get; set; } = 180;
     /// <summary>Seconds between axe hits (the player swings about every 0.5 s: 1.0 = half speed).</summary>
     public double HitInterval { get; set; } = 1.0;
     /// <summary>Axe power per hit (the player's unupgraded axe is 0.5).</summary>
@@ -75,9 +75,9 @@ public sealed class WorkerSettings
     public double FellWait { get; set; } = 4.0;
     /// <summary>A hauled log is sold once the worker is this close to the yard centre (m).</summary>
     public float SellDistance { get; set; } = 4f;
-    /// <summary>Where new hires appear, relative to the yard (the Foreman's Office).</summary>
-    public float SpawnX { get; set; } = -9f;
-    public float SpawnZ { get; set; } = -4f;
+    /// <summary>Where the bunkhouse stands, relative to the log yard (the building faces camp, door toward -Z).</summary>
+    public float BunkhouseX { get; set; } = 17.5f;
+    public float BunkhouseZ { get; set; } = -2f;
     public List<string> Names { get; set; } = new() { "Woodcutter" };
 }
 
@@ -107,6 +107,10 @@ public static class WorkerDb
     public static bool IsWorker(int playerId) => playerId <= PlayerIdBase;
     public static int WorkerIdOf(int playerId) => PlayerIdBase - playerId;
 
+    /// <summary>In front of the bunkhouse door: where new hires appear and unpaid workers wait.</summary>
+    public static (float X, float Z) Home(Beaver.Sim.World.WorldMap world) =>
+        (world.Params.YardX + Settings.BunkhouseX - 0.9f, world.Params.YardZ + Settings.BunkhouseZ - 2.8f);
+
     public static Worker? Get(GameState state, int id) => state.Workers.Find(w => w.Id == id);
 
     /// <summary>What hiring costs right now: the wage for what's left of today.</summary>
@@ -131,7 +135,7 @@ public static class WorkerDb
         WorkerTask.ToLog or WorkerTask.Limbing => "Limbing",
         WorkerTask.ToButt => "Tying the rope",
         WorkerTask.Hauling => "Hauling to the yard",
-        WorkerTask.Unpaid => "Unpaid: waiting for wages",
+        WorkerTask.Unpaid => "Unpaid: waiting at the bunkhouse",
         _ => w.Task.ToString(),
     };
 }
@@ -163,8 +167,8 @@ public sealed record HireWorkerCommand : ISimCommand
         double cost = WorkerDb.HireCost(state);
         if (!Economy.TrySpend(ctx, cost, "wages:hire")) { ctx.Emit(new WorkerRefused("not enough money")); return; }
         int id = state.NextWorkerId++;
-        var p = ctx.World.Params;
-        float x = p.YardX + s.SpawnX + (id % 3) * 0.8f, z = p.YardZ + s.SpawnZ;
+        var (hx, hz) = WorkerDb.Home(ctx.World);
+        float x = hx + (id % 3 - 1) * 0.8f, z = hz;
         var names = s.Names.Count > 0 ? s.Names : new List<string> { "Woodcutter" };
         // Each new hire gets the next unused name (the list is shuffled by the world seed).
         var taken = state.Workers.Select(w => w.Name).ToHashSet();

@@ -15,7 +15,7 @@
     { "id": "limbed",                          "text": "Limbed! Chop across the log to cut it shorter, and walk into logs to roll them out of the way." },
     { "id": "ropes",                           "text": "Two logs on two ropes! They share your pull, so heavy ones slow you more. Aim at a roped log and press [{interact}] to untie just that one; hold [{interact}] to let go of all." },
     { "id": "chainsaw", "until": "limbed", "maxSeconds": 25, "text": "Chainsaw! Hold [{primary}] next to a fallen tree and walk along it: it rips off every branch in reach without cutting the log. Once a log is limbed, hold [{primary}] on it to saw it shorter. [{switch_tool}] swaps back to the axe." },
-    { "id": "crew",     "until": "crew_hired", "maxSeconds": 25, "text": "You can hire WOODCUTTERS at the Foreman's Office (Crew tab). They fell, limb and haul trees to the yard while you work, for a daily wage." },
+    { "id": "crew",     "until": "crew_hired", "maxSeconds": 25, "text": "You can hire WOODCUTTERS at the BUNKHOUSE past the tool shed. They fell, limb and haul trees to the yard while you work, for a daily wage." },
     { "id": "orders",   "until": "orders_opened", "maxSeconds": 25, "text": "The FOREMAN'S OFFICE across the log yard has orders: logs people want, for a bonus and XP. Press [{interact}] at its board to take one." },
     { "id": "shop",     "until": "shop_opened", "maxSeconds": 20, "text": "First sale! Spend your money at the TOOL SHED next to the log yard: press [{interact}] there for a sharper axe, a lighter handle or a stronger rope." }
   ]

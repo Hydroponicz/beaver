@@ -21,7 +21,7 @@ public class WorkerTests
         WorkerDb.LoadJson(File.ReadAllText(FindData("workers.json")));
         ChallengeDb.Clear();
         ChallengeDb.LoadJson(File.ReadAllText(FindData("challenges.json")));
-        DayClock.DayLength.Value = 600f;
+        DayClock.DayLength.Value = 1800f;
         WorkerDb.Speed.Value = 1f;
     }
 
@@ -69,8 +69,9 @@ public class WorkerTests
         sim.State.TimeOfDay = DayClock.Length * 0.75; // a quarter of the day left
         var events = Run(sim, new HireWorkerCommand());
         var hired = Assert.Single(events.OfType<WorkerHired>());
-        Assert.Equal(15, hired.Cost); // 60 × 0.25
-        Assert.Equal(985, sim.State.Money);
+        double wage = WorkerDb.Settings.WagePerDay;
+        Assert.Equal(Math.Ceiling(wage * 0.25), hired.Cost);
+        Assert.Equal(1000 - hired.Cost, sim.State.Money);
 
         for (int i = 0; i < 3; i++) Run(sim, new HireWorkerCommand());
         Assert.Equal(4, sim.State.Workers.Count);
@@ -99,19 +100,20 @@ public class WorkerTests
         Run(sim, new HireWorkerCommand());
         Run(sim, new HireWorkerCommand());
         foreach (var w in sim.State.Workers) WorkerSystem.Reset(w);
-        sim.State.Money = 90; // one wage, not two
+        double wage = WorkerDb.Settings.WagePerDay;
+        sim.State.Money = wage * 1.5; // one wage, not two
 
         var events = Run(sim, new SkipDayCommand());
         Assert.Equal(2, sim.State.Day);
         var wages = Assert.Single(events.OfType<WagesPaid>());
-        Assert.Equal((60.0, 1, 1), (wages.Total, wages.Paid, wages.Unpaid));
-        Assert.Equal(30, sim.State.Money);
+        Assert.Equal((wage, 1, 1), (wages.Total, wages.Paid, wages.Unpaid));
+        Assert.Equal(wage * 0.5, sim.State.Money);
         Assert.Equal(WorkerTask.Unpaid, sim.State.Workers[1].Task);
 
         // Still broke: the unpaid one waits. With money they go back to work by themselves.
         sim.Step(0.05);
         Assert.Equal(WorkerTask.Unpaid, sim.State.Workers[1].Task);
-        sim.State.Money = 100;
+        sim.State.Money = wage + 40;
         var back = RunUntil(sim, () => sim.State.Workers[1].Task != WorkerTask.Unpaid, 1);
         Assert.Contains(back, e => e is WorkerBackToWork);
         Assert.Equal(40, sim.State.Money);
@@ -135,7 +137,7 @@ public class WorkerTests
         var sold = Assert.Single(events.OfType<LogSold>());
         Assert.True(sold.Limbed);
         Assert.True(w.Earned > 0);
-        Assert.True(sim.State.Money > money - 60, "the sale is paid to you");
+        Assert.True(sim.State.Money > money, "the sale is paid to you");
         // Your stats, challenges and XP only count your own work.
         Assert.Equal(0, sim.State.Xp);
         Assert.Equal(0, sim.State.GetStat(Stats.TreesFelled));
@@ -196,6 +198,22 @@ public class WorkerTests
         var next = WorkerSystem.FindTree(new SimContextProbe(sim).Ctx, w);
         Assert.NotNull(next);
         Assert.NotEqual(first.Value.SourceId, next!.Value.SourceId);
+    }
+
+    [Fact]
+    public void New_Hires_Come_Out_Of_The_Bunkhouse_And_Unpaid_Ones_Go_Back()
+    {
+        var sim = MakeSim();
+        Run(sim, new HireWorkerCommand());
+        var w = sim.State.Workers[0];
+        var (hx, hz) = WorkerDb.Home(sim.World);
+        Assert.InRange(MathF.Abs(w.X - hx) + MathF.Abs(w.Z - hz), 0, 1.5f);
+        RunUntil(sim, () => w.TreesFelled > 0, 1800); // out in the forest now
+        sim.State.Money = 0;
+        Run(sim, new SkipDayCommand());
+        Assert.Equal(WorkerTask.Unpaid, w.Task);
+        RunUntil(sim, () => MathF.Abs(w.X - hx) + MathF.Abs(w.Z - hz) < 1.5f, 300);
+        Assert.InRange(MathF.Abs(w.X - hx) + MathF.Abs(w.Z - hz), 0, 1.5f);
     }
 
     [Fact]

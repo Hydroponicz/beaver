@@ -206,7 +206,8 @@ public partial class Hud : CanvasLayer
             string rope = dragger?.PromptText() ?? "";
             if (rope.Length > 0) text += (text.Length > 0 ? "    " : "") + rope;
             if (Beaver.World.ToolShed.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Tool shed";
-            if (Beaver.World.ForemansOffice.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Orders & crew";
+            if (Beaver.World.ForemansOffice.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Order board";
+            if (Beaver.World.Bunkhouse.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Hire crew";
         }
         _prompt.Visible = text.Length > 0;
         if (_prompt.Visible)
