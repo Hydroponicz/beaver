@@ -49,6 +49,9 @@ public partial class CameraRig : Node3D
     private static readonly CVar<float> DragMargin =
         new CVar<float>("cam.drag_margin", 0.9f, "Keep framed points within this share of the screen (1 = edge)").WithRange(0.3f, 1f);
 
+    private static readonly CVar<float> CollideReturn =
+        new CVar<float>("cam.collide_return", 3f, "How quickly the camera eases back out once a tree is no longer in the way").WithRange(0.2f, 50f);
+
     public static readonly CVar<float> ShakeStrength =
         new CVar<float>("cam.shake", 1f, "Screen shake strength (0 = off, accessibility)", CVarFlags.Archive).WithRange(0f, 2f);
     private static readonly CVar<float> ShakeMaxAngle =
@@ -69,6 +72,7 @@ public partial class CameraRig : Node3D
     private float _yaw;
     private float _pitchRad = Mathf.DegToRad(-12f);
     private float _blend; // 0 = third person, 1 = first person
+    private float _treeClear = float.MaxValue; // smoothed arm length allowed by trees
 
     public Camera3D Camera { get; private set; } = null!;
     /// <summary>Extra camera height (m), e.g. negative while knocked down.</summary>
@@ -192,8 +196,9 @@ public partial class CameraRig : Node3D
         GlobalPosition = pivot + Vector3.Up * (_extra * DragRaise.Value * (1f - t));
         Rotation = new Vector3(0, _yaw, 0);
         _pitch.Rotation = new Vector3(_pitchRad - TiltFor(_extra) * (1f - t), 0, 0);
-        _arm.SpringLength = Mathf.Lerp(Distance.Value + _extra, 0f, t);
         _arm.Position = new Vector3(Mathf.Lerp(Shoulder.Value, 0f, t), 0, 0);
+        float want = Distance.Value + _extra;
+        _arm.SpringLength = Mathf.Lerp(Mathf.Min(want, TreeClearance(want, realDelta)), 0f, t);
         // Shake (real time, so slow-mo doesn't freeze it).
         _trauma = Mathf.MoveToward(_trauma, 0f, ShakeDecay.Value * realDelta);
         _shakeTime += realDelta;
@@ -205,6 +210,32 @@ public partial class CameraRig : Node3D
 
         _fovKick = Mathf.Lerp(_fovKick, 0f, 1f - Mathf.Exp(-14f * realDelta));
         Camera.Fov = Fov.Value + _fovKick;
+    }
+
+    /// <summary>
+    /// Arm length that keeps the camera out of trees: snaps in at once (so you never look through bark),
+    /// eases back out at <c>cam.collide_return</c> so walking past a tree doesn't make the view pump.
+    /// </summary>
+    private float TreeClearance(float want, float realDelta)
+    {
+        if (_blend >= 1f) { _treeClear = want; return want; }
+        _treeClear = Mathf.Min(_treeClear, want);
+        var xf = _arm.GlobalTransform;
+        float clear = CameraOcclusion.Clear(xf.Origin, xf.Basis.Z.Normalized(), want);
+        if (clear < _treeClear) _treeClear = clear;
+        else _treeClear = Mathf.Lerp(_treeClear, clear, 1f - Mathf.Exp(-CollideReturn.Value * realDelta));
+        return _treeClear;
+    }
+
+    [ConCommand("cam.info", "Third-person camera: wanted arm length, room the trees leave, and actual distance")]
+    private static string InfoCmd()
+    {
+        if (Current is not { } rig || rig._arm == null) return "No camera.";
+        var xf = rig._arm.GlobalTransform;
+        float want = Distance.Value + rig._extra;
+        float clear = CameraOcclusion.Clear(xf.Origin, xf.Basis.Z.Normalized(), want);
+        return $"Arm wants {want:0.00} m, trees leave {clear:0.00} m (smoothed {Mathf.Min(rig._treeClear, want):0.00}), " +
+               $"camera at {rig.Camera.GlobalPosition.DistanceTo(xf.Origin):0.00} m";
     }
 
     private static float TiltFor(float extra) =>

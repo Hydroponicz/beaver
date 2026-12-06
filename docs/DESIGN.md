@@ -264,6 +264,13 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Days are 30 real minutes** (`time.day_length` 1800). Wages are per day, so the wage went from $60 to **$180** to keep the same cost per minute (a woodcutter still roughly pays for themselves twice over). Hiring still only charges the rest of today, but at the start of a day that's the full $180, a bigger first step than before.
   - **Day/night later:** the plan is 20 minutes of daylight and 10 of night inside the same 30-minute day, so the clock and wages won't change when lighting arrives. Open question for then: do woodcutters work at night (slower? lanterns?) or go back to the bunkhouse?
 
+- 2026-12-06 — **Camera pulls in for trees.** Producer: while chopping, a tree behind them clipped into the camera and they couldn't see where they were striking. The spring arm only collided with the ground, and standing trees have no branch or foliage colliders.
+  - The third-person camera now checks its line against nearby trees' data (tapered trunk, branch wood, pine tiers, broadleaf tufts, top tuft) and moves in front of anything in the way. It snaps in at once, so you never look through bark, and eases back out (`cam.collide_return`), so walking past a tree doesn't make the view pump.
+  - If you stand under a low branch, that branch is ignored instead of collapsing the camera onto your head.
+  - Checked against the tree data, not physics shapes: no new colliders on the dozens of nearby proxy trees, and the cost shows as `Camera.Occlusion` in the profiler.
+  - Logs on the ground don't pull the camera in: a log you drag behind you would keep yanking it forward.
+  - Tunables: `cam.collide_trees` (on/off, saved), `cam.collide_foliage` (how much foliage counts as solid, 0 = trunks and branch wood only), `cam.collide_radius`, `cam.collide_step`. `cam.info` prints the current room. Claude's note: if foliage pulling in feels jumpy in dense forest, try `cam.collide_foliage 0.5`, or 0 for trunks only.
+
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?
 - Skills per player or per team in co-op (team-wide for now, like upgrades).

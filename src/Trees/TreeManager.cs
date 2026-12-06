@@ -46,6 +46,8 @@ public partial class TreeManager : Node3D
 
     /// <summary>The standing tree or stump view of a tree, if it has one.</summary>
     public TreeView? View(int treeId) => _views.GetValueOrDefault(treeId);
+    /// <summary>Every standing tree or stump drawn as a full node (claimed trees and nearby forest proxies).</summary>
+    public IEnumerable<TreeView> Views => _views.Values;
     private readonly Dictionary<(int, int), TreePiece> _pieces = new();
     /// <summary>Untouched generated trees near the player, shown as full trees (virtual id → transient data, not in the sim).</summary>
     private readonly Dictionary<int, TreeData> _proxyData = new();

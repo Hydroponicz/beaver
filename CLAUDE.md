@@ -41,7 +41,7 @@ src/DevConsole/  PURE C#         Console engine: [ConCommand], CVar<T>, parser, 
 src/Bootstrap/   Godot           Game autoload (owns everything, Quit saves), KeyBinds, AutoSave (continue at launch, autosave, "Saved" toast)
 src/Input/       Godot           Actions, InputSetup (default bindings), InputDevices, InputPrompts, Rumble
 src/Debug/       Godot           Console UI, perf overlay, engine/game console commands
-src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person), Knockdown (moving logs knock you over)
+src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person), CameraOcclusion (pulls the camera in for trunks/branches/foliage), Knockdown (moving logs knock you over)
 src/World/       Godot           GameWorld (builds the scene from the generated map), TerrainView (chunked LOD terrain + collision), SellArea (log yard), ToolShed (opens the shop), ForemansOffice (opens the order board), Bunkhouse (woodcutters live here; opens the crew screen)
 src/Trees/       Godot           TrunkMeshBuilder, BranchMeshBuilder, TreeView (standing), TreePiece (log), TreeManager, FellingGuide,
                                  ForestView (MultiMesh forest streaming + full-tree proxies), TreePrototypes (shared variant meshes)
