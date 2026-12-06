@@ -1,4 +1,5 @@
-// Upgrade tracks sold at the tool shed. values[n] = stat multiplier at level n (values[0] = what you start with),
+// Upgrade tracks. shop: "tools" (default, the Tool Shed) or "garage" (the garage office: vehicles and their upgrades).
+// values[n] = stat multiplier at level n (values[0] = what you start with),
 // costs[n] = price to go from level n to n+1. Stats: axe_power (chop depth per hit), swing_speed, rope_pull, rope_count (ropes you can tie at once),
 // chainsaw (tool: 0 = not owned, 1 = owned), saw_speed (chainsaw cutting speed),
 // skidder (tool, see vehicles.json), winch_pull, winch_length (multipliers), chokers (logs on the winch at once: a count, level 0 = 2).
@@ -7,15 +8,15 @@
 {
   "upgrades": [
     {
-      "id": "skidder", "order": -8, "kind": "tool",
+      "id": "skidder", "shop": "garage", "order": -8, "kind": "tool",
       "name": "Skidder",
-      "description": "A log tractor with a winch. Choke logs to its cable, reel them up to the arch and drive them to the yard. Parks next to camp.",
+      "description": "A log tractor with a winch. Choke logs to its cable, reel them up to the arch and drive them to the yard. Kept in the garage.",
       "stat": "skidder", "format": "{0:0}",
       "values": [0, 1],
       "costs":  [3500]
     },
     {
-      "id": "winch_pull", "order": -7, "requires": "skidder",
+      "id": "winch_pull", "shop": "garage", "order": -7, "requires": "skidder",
       "name": "Winch Gearbox",
       "description": "The skidder's winch reels in heavier loads.",
       "stat": "winch_pull", "format": "{0:0.##}× winch pull",
@@ -23,7 +24,7 @@
       "costs":  [600, 1500, 3500]
     },
     {
-      "id": "chokers", "order": -6, "requires": "skidder",
+      "id": "chokers", "shop": "garage", "order": -6, "requires": "skidder",
       "name": "More Chokers",
       "description": "Hang more logs on the skidder's cable at once.",
       "stat": "chokers", "format": "{0:0} logs",
@@ -31,7 +32,7 @@
       "costs":  [500, 1400, 3200]
     },
     {
-      "id": "winch_cable", "order": -5, "requires": "skidder",
+      "id": "winch_cable", "shop": "garage", "order": -5, "requires": "skidder",
       "name": "Longer Cable",
       "description": "Reach logs further from the skidder: less driving into the trees.",
       "stat": "winch_length", "format": "{0:0.##}× cable",

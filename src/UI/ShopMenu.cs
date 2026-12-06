@@ -12,8 +12,10 @@ using Godot;
 namespace Beaver.UI;
 
 /// <summary>
-/// Upgrade shop opened at the tool shed. One row per upgrade track from data/upgrades.json:
-/// name, what it does, level pips, current → next value, and a buy button.
+/// Upgrade shop. The same menu serves every shop counter: the tool shed ("tools") and the garage office
+/// ("garage": vehicles and their upgrades); each upgrade's "shop" in data/upgrades.json says where it is sold.
+/// One row per upgrade track: name, what it does, level pips, current → next value, and a buy button.
+/// Owned vehicles show where they are and a Fetch button that brings them back to their garage bay.
 /// Controller-first: focus starts on the first thing you can buy, D-pad/stick moves between
 /// buttons, accept buys, cancel/Interact closes. Mouse works too.
 /// </summary>
@@ -32,7 +34,9 @@ public partial class ShopMenu : CanvasLayer
     }
 
     private Control _root = null!;
+    private Label _title = null!;
     private Label _money = null!;
+    private string _shop = "tools";
     private Label _status = null!;
     private Label _footer = null!;
     private Button _close = null!;
@@ -51,6 +55,8 @@ public partial class ShopMenu : CanvasLayer
         Game.Instance.Events.Unsubscribe<UpgradeChanged>(OnUpgradeChanged);
         Game.Instance.Events.Unsubscribe<UpgradeRefused>(OnUpgradeRefused);
         Game.Instance.Events.Unsubscribe<MoneyChanged>(OnMoneyChanged);
+        Game.Instance.Events.Unsubscribe<VehicleParked>(OnVehicleParked);
+        Game.Instance.Events.Unsubscribe<VehicleRefused>(OnVehicleRefused);
         Game.Instance.UnblockGameplayInput(this);
     }
 
@@ -78,7 +84,8 @@ public partial class ShopMenu : CanvasLayer
         panel.AddChild(box);
 
         var header = new HBoxContainer();
-        header.AddChild(MakeLabel("Tool Shed", 30, Colors.White));
+        _title = MakeLabel("Tool Shed", 30, Colors.White);
+        header.AddChild(_title);
         header.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _money = MakeLabel("", 26, Gold);
         header.AddChild(_money);
@@ -107,7 +114,18 @@ public partial class ShopMenu : CanvasLayer
         events.Subscribe<UpgradeChanged>(OnUpgradeChanged);
         events.Subscribe<UpgradeRefused>(OnUpgradeRefused);
         events.Subscribe<MoneyChanged>(OnMoneyChanged);
+        events.Subscribe<VehicleParked>(OnVehicleParked);
+        events.Subscribe<VehicleRefused>(OnVehicleRefused);
     }
+
+    /// <summary>Shop id → counter name shown in the title.</summary>
+    public static string ShopName(string shop) => shop.ToLowerInvariant() switch
+    {
+        "garage" => "Garage Office",
+        _ => "Tool Shed",
+    };
+
+    public string CurrentShop => _shop;
 
     private void BuildRows()
     {
@@ -115,6 +133,7 @@ public partial class ShopMenu : CanvasLayer
         _rowList.Clear();
         foreach (var def in UpgradeDb.All)
         {
+            if (!string.Equals(def.Shop, _shop, System.StringComparison.OrdinalIgnoreCase)) continue;
             var row = new Row { Def = def };
             var line = new HBoxContainer();
             line.AddThemeConstantOverride("separation", 16);
@@ -137,7 +156,7 @@ public partial class ShopMenu : CanvasLayer
             row.Buy.CustomMinimumSize = new Vector2(170, 54);
             row.Buy.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             string id = def.Id;
-            row.Buy.Pressed += () => Buy(id);
+            row.Buy.Pressed += () => Press(id);
             line.AddChild(row.Buy);
 
             _rows.AddChild(line);
@@ -167,6 +186,18 @@ public partial class ShopMenu : CanvasLayer
                 row.Value.Text = $"Needs the {needs}";
                 row.Buy.Text = "Locked";
                 row.Buy.Disabled = true;
+            }
+            else if (def.IsTool && level > 0 && VehicleFor(def) is { } vdef)
+            {
+                // A vehicle: where it is, and fetch it home if it's out.
+                var v = state.Vehicles.Find(x => string.Equals(x.Kind, vdef.Id, System.StringComparison.OrdinalIgnoreCase));
+                var (where, canFetch) = VehicleWhere(v);
+                row.Value.Text = where;
+                row.Buy.Text = canFetch ? "Fetch" : "Owned";
+                row.Buy.Disabled = !canFetch;
+                row.Buy.AddThemeColorOverride("font_color", Gold);
+                row.Buy.AddThemeColorOverride("font_focus_color", Gold);
+                row.Buy.AddThemeColorOverride("font_hover_color", Gold);
             }
             else if (def.IsTool && level > 0)
             {
@@ -210,13 +241,59 @@ public partial class ShopMenu : CanvasLayer
         return text;
     }
 
+    /// <summary>The vehicle kind this shop item gives you, or null when it isn't a vehicle.</summary>
+    private static VehicleDef? VehicleFor(UpgradeDef def)
+    {
+        foreach (var v in VehicleDb.All)
+            if (string.Equals(v.UpgradeId, def.Id, System.StringComparison.OrdinalIgnoreCase)) return v;
+        return null;
+    }
+
+    /// <summary>How far a vehicle may be from its bay and still count as parked there (m).</summary>
+    private const float InBayDistance = 2.5f;
+
+    /// <summary>Where an owned vehicle is, in words, and whether it can be fetched back to its bay.</summary>
+    private static (string Text, bool CanFetch) VehicleWhere(Vehicle? v)
+    {
+        if (v == null) return ("Owned. Being delivered…", false);
+        string bay = v.Bay >= 0 ? $"bay {v.Bay + 1}" : "the apron (no free bay)";
+        if (v.Driver != null) return ("Owned. Someone is driving it.", false);
+        var home = VehicleSystem.ParkPosition(Game.Instance.Sim.World, v.Bay);
+        float d = new Vector2(v.X - home.X, v.Z - home.Z).Length();
+        if (d <= InBayDistance) return ($"Owned. Parked in {bay}.", false);
+        return ($"Owned. Out, {d:0} m from the garage. Fetch brings it back to {bay} (drops its load).", true);
+    }
+
     private void UpdateFooter() =>
         _footer.Text = $"[{InputPrompts.For("ui_accept")}] Buy    [{InputPrompts.For("ui_cancel")}] Close";
 
-    private void Buy(string id)
+    /// <summary>A row's button: buy the next level, or for an owned vehicle that's out, fetch it home.</summary>
+    private void Press(string id)
     {
-        Game.Instance.Sim.Execute(new BuyUpgradeCommand(id));
+        var state = Game.Instance.Sim.State;
+        var def = UpgradeDb.Get(id);
+        if (def != null && def.IsTool && UpgradeDb.Owns(state, id) && VehicleFor(def) is { } vdef)
+        {
+            var v = state.Vehicles.Find(x => string.Equals(x.Kind, vdef.Id, System.StringComparison.OrdinalIgnoreCase));
+            if (v != null) Game.Instance.Sim.Execute(new ParkVehicleCommand(v.Id));
+        }
+        else Game.Instance.Sim.Execute(new BuyUpgradeCommand(id));
         Game.Instance.PumpSimEvents();
+    }
+
+    private void OnVehicleParked(VehicleParked e)
+    {
+        if (!IsOpen) return;
+        Refresh();
+        var v = VehicleDb.Find(Game.Instance.Sim.State, e.VehicleId);
+        string name = v == null ? "Vehicle" : VehicleDb.Get(v.Kind)?.Name ?? v.Kind;
+        ShowStatus(v != null && v.Bay >= 0 ? $"{name} is back in bay {v.Bay + 1}." : $"{name} is back at the garage.", Good);
+        if (GetViewport().GuiGetFocusOwner() is not Button { Disabled: false }) FocusBest();
+    }
+
+    private void OnVehicleRefused(VehicleRefused e)
+    {
+        if (IsOpen && e.PlayerId == Simulation.LocalPlayerId) ShowStatus($"Can't: {e.Reason}.", Bad);
     }
 
     private void OnUpgradeChanged(UpgradeChanged e)
@@ -226,7 +303,10 @@ public partial class ShopMenu : CanvasLayer
         var def = UpgradeDb.Get(e.UpgradeId);
         if (e.Level > e.Previous && def != null)
         {
-            ShowStatus(def.IsTool ? $"{def.Name} bought! It's in your hands: [{InputPrompts.For(Actions.SwitchTool)}] swaps back to the axe." : $"{def.Name} upgraded to level {e.Level}!", Good);
+            string msg = !def.IsTool ? $"{def.Name} upgraded to level {e.Level}!"
+                : VehicleFor(def) != null ? $"{def.Name} bought! It's waiting in the garage."
+                : $"{def.Name} bought! It's in your hands: [{InputPrompts.For(Actions.SwitchTool)}] swaps back to the axe.";
+            ShowStatus(msg, Good);
             var p = PlayerController.Local;
             if (p != null) FxManager.Instance?.Play(SynthSounds.Cash, p.GlobalPosition, -4f, 1.15f);
             Rumble.Play(0.3f, 0.2f, 0.12f);
@@ -258,6 +338,9 @@ public partial class ShopMenu : CanvasLayer
     {
         var state = Game.Instance.Sim.State;
         Button? best = null;
+        // At the garage, a vehicle that's out is most likely why you came: Fetch first.
+        foreach (var row in _rowList)
+            if (!row.Buy.Disabled && row.Def.IsTool && UpgradeDb.Owns(state, row.Def.Id)) { row.Buy.GrabFocus(); return; }
         foreach (var row in _rowList)
         {
             if (row.Buy.Disabled) continue;
@@ -267,10 +350,13 @@ public partial class ShopMenu : CanvasLayer
         (best ?? _close).GrabFocus();
     }
 
-    public static void Open()
+    /// <summary>Open a shop counter: "tools" (the Tool Shed) or "garage" (the garage office).</summary>
+    public static void Open(string shop = "tools")
     {
         var m = Instance;
         if (m == null || m.IsOpen) return;
+        m._shop = shop.ToLowerInvariant();
+        m._title.Text = ShopName(m._shop);
         m.BuildRows();
         m._root.Visible = true;
         m._status.Text = " ";
@@ -309,8 +395,8 @@ public partial class ShopMenu : CanvasLayer
 
     // ------------------------------------------------------------------ console
 
-    [ConCommand("shop.open", "Open the upgrade shop (anywhere)")]
-    private static string OpenCmd() { Open(); return Instance == null ? "No shop." : "Shop open."; }
+    [ConCommand("shop.open", "Open a shop counter anywhere: shop.open [tools|garage]")]
+    private static string OpenCmd(string shop = "tools") { Open(shop); return Instance == null ? "No shop." : $"{ShopName(shop)} open."; }
 
     [ConCommand("shop.close", "Close the upgrade shop")]
     private static string CloseCmd()
@@ -328,7 +414,7 @@ public partial class ShopMenu : CanvasLayer
         foreach (var u in UpgradeDb.All)
         {
             int l = UpgradeDb.Level(state, u.Id);
-            sb.AppendLine($"  {u.Id,-11} {u.Name,-15} level {l}/{u.MaxLevel}  {Describe(u, l)}  next: {(u.CostAt(l) is double c ? NumberFormat.Money(c) : "maxed")}");
+            sb.AppendLine($"  {u.Id,-11} {u.Name,-15} [{u.Shop}] level {l}/{u.MaxLevel}  {Describe(u, l)}  next: {(u.CostAt(l) is double c ? NumberFormat.Money(c) : "maxed")}");
         }
         sb.Append($"  stats: axe power ×{AxeTool.PowerNow:0.##}, swing speed ×{AxeTool.SwingSpeed:0.##}, rope pull ×{LogDragger.PullMult:0.##} (drags ~{LogDragger.Capacity / 1000:0.0} t)");
         return sb.ToString();

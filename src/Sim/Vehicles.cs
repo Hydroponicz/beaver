@@ -17,10 +17,6 @@ public sealed class VehicleDef
     public string Name { get; set; } = "";
     /// <summary>The shop item that gives you one (kind "tool").</summary>
     public string UpgradeId { get; set; } = "";
-    /// <summary>Parking spot relative to the log yard (m) and heading (degrees, 0 = nose toward -Z).</summary>
-    public float ParkX { get; set; }
-    public float ParkZ { get; set; }
-    public float ParkYaw { get; set; }
     /// <summary>Longest the winch cable pays out (m) at base level (upgrade stat "winch_length" multiplies).</summary>
     public float WinchLength { get; set; } = 14f;
     /// <summary>Winch pull (N) at base level; upgrade stat "winch_pull" multiplies.</summary>
@@ -55,6 +51,38 @@ public sealed class Vehicle
     /// <summary>Player id at the wheel, or null. Not saved: nobody is driving when a game loads.</summary>
     [JsonIgnore] public int? Driver { get; set; }
     public List<VehicleHook> Hooks { get; set; } = new();
+    /// <summary>Garage bay this vehicle is stored in (index into <see cref="GarageDef.Bays"/>), or -1 for none.</summary>
+    public int Bay { get; set; } = -1;
+}
+
+/// <summary>A parking bay, in the garage's frame (m; +Z is the open front).</summary>
+public sealed class GarageBay
+{
+    public float X { get; set; }
+    public float Z { get; set; }
+}
+
+/// <summary>
+/// The garage: where vehicles are bought (its office) and stored (its bays). Placed relative to the log yard;
+/// <see cref="Yaw"/> turns it like the other camp buildings (180 = open front facing camp and forest, -Z).
+/// Vehicles park nose out.
+/// </summary>
+public sealed class GarageDef
+{
+    public float X { get; set; } = -24f;
+    public float Z { get; set; } = -2f;
+    public float Yaw { get; set; } = 180f;
+    public List<GarageBay> Bays { get; set; } = new() { new GarageBay { X = -2.6f }, new GarageBay { X = 2.6f } };
+
+    /// <summary>A point in the garage's frame → world X/Z offset from the yard.</summary>
+    public (float X, float Z) ToYard(float lx, float lz)
+    {
+        float t = Yaw * MathF.PI / 180f, c = MathF.Cos(t), s = MathF.Sin(t);
+        return (X + lx * c + lz * s, Z - lx * s + lz * c);
+    }
+
+    /// <summary>Heading of a vehicle parked nose out (degrees; vehicle yaw 0 = nose toward -Z).</summary>
+    public float NoseOutYaw => ((Yaw + 180f) % 360f + 360f) % 360f;
 }
 
 public static class VehicleDb
@@ -63,9 +91,16 @@ public static class VehicleDb
 
     public static IEnumerable<VehicleDef> All => ById.Values;
     public static VehicleDef? Get(string id) => ById.TryGetValue(id, out var d) ? d : null;
-    public static void Clear() => ById.Clear();
+    public static void Clear() { ById.Clear(); Garage = new GarageDef(); }
 
-    private sealed class File { public List<VehicleDef> Vehicles { get; set; } = new(); }
+    /// <summary>The garage (from vehicles.json, or defaults).</summary>
+    public static GarageDef Garage { get; private set; } = new();
+
+    private sealed class File
+    {
+        public List<VehicleDef> Vehicles { get; set; } = new();
+        public GarageDef? Garage { get; set; }
+    }
 
     /// <summary>Loads { "vehicles": [ ... ] }. Returns the count.</summary>
     public static int LoadJson(string json)
@@ -77,6 +112,7 @@ public static class VehicleDb
             AllowTrailingCommas = true,
         }) ?? new File();
         foreach (var v in file.Vehicles) ById[v.Id] = v;
+        if (file.Garage != null) Garage = file.Garage;
         return file.Vehicles.Count;
     }
 
@@ -97,6 +133,14 @@ public static class VehicleDb
     /// <summary>True if any vehicle has this log on its winch.</summary>
     public static Vehicle? HookedTo(GameState state, int treeId, int pieceStart) =>
         state.Vehicles.Find(v => v.Hooks.Any(h => h.TreeId == treeId && h.PieceStart == pieceStart));
+
+    /// <summary>The first garage bay no vehicle is stored in, or -1 when all are taken.</summary>
+    public static int FreeBay(GameState state)
+    {
+        for (int i = 0; i < Garage.Bays.Count; i++)
+            if (!state.Vehicles.Any(v => v.Bay == i)) return i;
+        return -1;
+    }
 
     /// <summary>Yaw (radians) → quaternion about +Y.</summary>
     public static (float X, float Y, float Z, float W) YawQuat(float yaw) => (0f, MathF.Sin(yaw * 0.5f), 0f, MathF.Cos(yaw * 0.5f));
@@ -131,16 +175,32 @@ public sealed class VehicleSystem : ISimSystem
         {
             if (string.IsNullOrEmpty(def.UpgradeId) || !UpgradeDb.Owns(ctx.State, def.UpgradeId)) continue;
             if (ctx.State.Vehicles.Any(v => string.Equals(v.Kind, def.Id, StringComparison.OrdinalIgnoreCase))) continue;
-            Spawn(ctx, def, ParkPosition(ctx, def), def.ParkYaw * MathF.PI / 180f);
+            int bay = VehicleDb.FreeBay(ctx.State);
+            var v = Spawn(ctx, def, ParkPosition(ctx.World, bay), ParkYaw(bay));
+            v.Bay = bay;
         }
+        // Older saves (and debug-spawned vehicles of owned kinds) get a bay when one is free.
+        foreach (var v in ctx.State.Vehicles)
+            if (v.Bay < 0 && VehicleDb.Get(v.Kind) is { } d && UpgradeDb.Owns(ctx.State, d.UpgradeId))
+            {
+                int bay = VehicleDb.FreeBay(ctx.State);
+                if (bay < 0) break;
+                v.Bay = bay;
+            }
     }
 
-    public static (float X, float Y, float Z) ParkPosition(SimContext ctx, VehicleDef def)
+    /// <summary>Where a vehicle stored in this bay sits (world). With no bay (-1, all full): on the apron in front of the garage.</summary>
+    public static (float X, float Y, float Z) ParkPosition(Beaver.Sim.World.WorldMap world, int bay)
     {
-        var p = ctx.World.Params;
-        float x = p.YardX + def.ParkX, z = p.YardZ + def.ParkZ;
-        return (x, ctx.World.Height(x, z) + 1.2f, z);
+        var g = VehicleDb.Garage;
+        var (lx, lz) = bay >= 0 && bay < g.Bays.Count ? (g.Bays[bay].X, g.Bays[bay].Z) : (0f, 9f);
+        var (ox, oz) = g.ToYard(lx, lz);
+        var p = world.Params;
+        float x = p.YardX + ox, z = p.YardZ + oz;
+        return (x, world.Height(x, z) + 1.2f, z);
     }
+
+    public static float ParkYaw(int bay) => VehicleDb.Garage.NoseOutYaw * MathF.PI / 180f;
 
     public static Vehicle Spawn(SimContext ctx, VehicleDef def, (float X, float Y, float Z) at, float yaw)
     {
@@ -250,7 +310,7 @@ public sealed record RemoveVehicleCommand(int VehicleId) : ISimCommand
     }
 }
 
-/// <summary>Send a vehicle back to its parking spot (stuck, flipped, lost). Logs come off the winch.</summary>
+/// <summary>Send a vehicle back to its garage bay (stuck, flipped, lost, or fetched from the garage office). Logs come off the winch. Refused while someone drives it.</summary>
 public sealed record ParkVehicleCommand(int VehicleId) : ISimCommand
 {
     public void Execute(SimContext ctx)
@@ -258,8 +318,10 @@ public sealed record ParkVehicleCommand(int VehicleId) : ISimCommand
         var v = VehicleDb.Find(ctx.State, VehicleId);
         var def = v == null ? null : VehicleDb.Get(v.Kind);
         if (v == null || def == null) return;
-        var (x, y, z) = VehicleSystem.ParkPosition(ctx, def);
-        var (qx, qy, qz, qw) = VehicleDb.YawQuat(def.ParkYaw * MathF.PI / 180f);
+        if (v.Driver != null) { ctx.Emit(new VehicleRefused(v.Id, "someone is driving it", ctx.PlayerId)); return; }
+        if (v.Bay < 0) v.Bay = VehicleDb.FreeBay(ctx.State);
+        var (x, y, z) = VehicleSystem.ParkPosition(ctx.World, v.Bay);
+        var (qx, qy, qz, qw) = VehicleDb.YawQuat(VehicleSystem.ParkYaw(v.Bay));
         (v.X, v.Y, v.Z, v.Qx, v.Qy, v.Qz, v.Qw) = (x, y, z, qx, qy, qz, qw);
         if (v.Hooks.Count > 0) { v.Hooks.Clear(); ctx.Emit(new VehicleHooksChanged(v.Id)); }
         ctx.Emit(new VehicleParked(v.Id));

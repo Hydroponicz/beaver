@@ -226,6 +226,7 @@ public partial class Hud : CanvasLayer
             if (rope.Length > 0) text += (text.Length > 0 ? "    " : "") + rope;
             if (Beaver.World.ToolShed.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Tool shed";
             if (Beaver.World.ForemansOffice.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Order board";
+            if (Beaver.World.Garage.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Buy vehicles";
             if (Beaver.World.Bunkhouse.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Hire crew";
             string hook = vehicles?.HookPromptText() ?? "";
             if (hook.Length > 0) text += (text.Length > 0 ? "    " : "") + hook;

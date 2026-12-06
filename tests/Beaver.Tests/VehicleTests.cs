@@ -78,9 +78,10 @@ public class VehicleTests
         Assert.Empty(sim.State.Vehicles);
         var v = BuySkidder(sim);
         Assert.Equal("skidder", v.Kind);
-        var def = VehicleDb.Get("skidder")!;
-        Assert.Equal(P.YardX + def.ParkX, v.X, 3);
-        Assert.Equal(P.YardZ + def.ParkZ, v.Z, 3);
+        Assert.Equal(0, v.Bay);
+        var (bx, bz) = VehicleDb.Garage.ToYard(VehicleDb.Garage.Bays[0].X, VehicleDb.Garage.Bays[0].Z);
+        Assert.Equal(P.YardX + bx, v.X, 3);
+        Assert.Equal(P.YardZ + bz, v.Z, 3);
         Assert.True(v.Y > sim.World.Height(v.X, v.Z), "parks above the ground");
         for (int i = 0; i < 10; i++) sim.Step(0.05);
         Assert.Single(sim.State.Vehicles);
@@ -171,9 +172,55 @@ public class VehicleTests
         Run(sim, new SetVehiclePoseCommand(v.Id, 100, 5, 100, 0.7071f, 0, 0, 0.7071f));
         Assert.Equal(100, v.X);
         Run(sim, new ParkVehicleCommand(v.Id));
-        Assert.Equal(P.YardX + VehicleDb.Get("skidder")!.ParkX, v.X, 3);
+        var (bx, _) = VehicleDb.Garage.ToYard(VehicleDb.Garage.Bays[v.Bay].X, VehicleDb.Garage.Bays[v.Bay].Z);
+        Assert.Equal(P.YardX + bx, v.X, 3);
         Assert.Equal(1f, v.Qw, 3);
         Assert.Empty(v.Hooks);
+    }
+
+    [Fact]
+    public void Garage_Frame_Turns_Like_The_Other_Buildings()
+    {
+        var g = new GarageDef { X = -23, Z = -2, Yaw = 180 };
+        // Turned 180°: local +X goes to world -X and the open front (+Z) faces -Z.
+        var (x, z) = g.ToYard(2f, 4f);
+        Assert.Equal(-25f, x, 3);
+        Assert.Equal(-6f, z, 3);
+        Assert.Equal(0f, g.NoseOutYaw, 3);
+        Assert.Equal(90f, new GarageDef { Yaw = -90 }.NoseOutYaw, 3);
+    }
+
+    [Fact]
+    public void Each_Vehicle_Gets_Its_Own_Bay_And_Parking_Is_Refused_While_Driving()
+    {
+        var sim = MakeSim();
+        var v = BuySkidder(sim);
+        Run(sim, new SpawnVehicleCommand("skidder", 0, 50, 0, 0));
+        sim.Step(0.05);
+        var second = sim.State.Vehicles[1];
+        Assert.Equal(1, second.Bay);
+        Run(sim, new SpawnVehicleCommand("skidder", 0, 50, 0, 0));
+        sim.Step(0.05);
+        Assert.Equal(-1, sim.State.Vehicles[2].Bay); // two bays, both taken
+        Assert.Equal(-1, VehicleDb.FreeBay(sim.State));
+
+        Run(sim, new RemoveVehicleCommand(second.Id));
+        Assert.Equal(1, VehicleDb.FreeBay(sim.State));
+
+        Run(sim, new SetVehiclePoseCommand(v.Id, 100, 5, 100, 0, 0, 0, 1));
+        Run(sim, new EnterVehicleCommand(v.Id));
+        Assert.Contains(Run(sim, new ParkVehicleCommand(v.Id)), e => e is VehicleRefused);
+        Assert.Equal(100, v.X);
+    }
+
+    [Fact]
+    public void Old_Saves_Without_A_Bay_Get_One()
+    {
+        var sim = MakeSim();
+        var v = BuySkidder(sim);
+        v.Bay = -1;
+        sim.Step(0.05);
+        Assert.Equal(0, v.Bay);
     }
 
     [Fact]
@@ -196,6 +243,7 @@ public class VehicleTests
             Assert.Equal(("skidder", 12f, -40f), (lv.Kind, lv.X, lv.Z));
             Assert.Equal(0.3826f, lv.Qy, 4);
             Assert.Null(lv.Driver);
+            Assert.Equal(0, lv.Bay);
             var hook = Assert.Single(lv.Hooks);
             Assert.Equal((tree.Id, 60, 3.3f), (hook.TreeId, hook.PieceStart, hook.Y));
             Assert.Equal(2, loaded.NextVehicleId);

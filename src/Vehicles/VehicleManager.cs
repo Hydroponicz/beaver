@@ -117,7 +117,9 @@ public partial class VehicleManager : Node3D
     private void OnSpawned(VehicleSpawned e)
     {
         var def = VehicleDb.Get(e.Kind);
-        Toasts.Show($"{def?.Name ?? "Vehicle"} delivered", $"It's parked by the log yard. Walk up and press {InputPrompts.For(Actions.Interact)} to drive.", Accent);
+        var v = VehicleDb.Find(State, e.VehicleId);
+        string where = v != null && v.Bay >= 0 ? $"bay {v.Bay + 1} of the garage" : "outside the garage";
+        Toasts.Show($"{def?.Name ?? "Vehicle"} delivered", $"It's in {where}, past the Foreman's Office. Walk up and press {InputPrompts.For(Actions.Interact)} to drive.", Accent);
         Hints.Instance?.Show("skidder");
     }
 
@@ -369,7 +371,7 @@ public partial class VehicleManager : Node3D
     [ConCommand("vehicle.remove", "Remove a vehicle: vehicle.remove <id>")]
     private static string RemoveCmd(int id) { Run(new RemoveVehicleCommand(id)); return ListCmd(); }
 
-    [ConCommand("vehicle.park", "Send a vehicle back to its parking spot by the yard (stuck or lost): vehicle.park [id]")]
+    [ConCommand("vehicle.park", "Send a vehicle back to its garage bay (stuck or lost; drops its load): vehicle.park [id]")]
     private static string ParkCmd(int id = -1)
     {
         var s = Nearest(id);

@@ -46,6 +46,7 @@ public class UpgradeTests
         foreach (var u in UpgradeDb.All)
         {
             Assert.False(string.IsNullOrWhiteSpace(u.Name));
+            Assert.Contains(u.Shop, new[] { "tools", "garage" }); // a counter that exists
             Assert.Equal(u.Costs.Count + 1, u.Values.Count);   // one value per level, incl. level 0
             if (u.IsTool) Assert.Equal(new double[] { 0, 1 }, u.Values); // tools: not owned / owned
             else if (u.Stat == "chokers") Assert.True(u.Values[0] >= 1);  // a count: level 0 = what the skidder comes with

@@ -26,6 +26,8 @@ public sealed class UpgradeDef
     public string Kind { get; set; } = "upgrade";
     /// <summary>Id of an upgrade/tool you must own first (e.g. chain upgrades need the chainsaw), or empty.</summary>
     public string Requires { get; set; } = "";
+    /// <summary>Which shop sells it: "tools" (the Tool Shed) or "garage" (the garage office: vehicles and their upgrades).</summary>
+    public string Shop { get; set; } = "tools";
 
     public bool IsTool => string.Equals(Kind, "tool", StringComparison.OrdinalIgnoreCase);
 

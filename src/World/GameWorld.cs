@@ -51,6 +51,10 @@ public partial class GameWorld : Node3D
         // Bunkhouse past the tool shed, in line with the other buildings (woodcutters live and are hired here).
         var bunk = new Vector3(yard.X + Beaver.Sim.WorkerDb.Settings.BunkhouseX, 0, yard.Z + Beaver.Sim.WorkerDb.Settings.BunkhouseZ);
         AddChild(new Bunkhouse { Name = "Bunkhouse", Position = bunk with { Y = map.Height(bunk.X, bunk.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
+        // Garage past the Foreman's Office: vehicle bays and the vehicle sales office (data/vehicles.json "garage").
+        var gdef = Beaver.Sim.VehicleDb.Garage;
+        var garage = new Vector3(yard.X + gdef.X, 0, yard.Z + gdef.Z);
+        AddChild(new Garage { Name = "Garage", Position = garage with { Y = map.Height(garage.X, garage.Z) }, RotationDegrees = new Vector3(0, gdef.Yaw, 0) });
         AddChild(new Beaver.UI.ShopMenu { Name = "ShopMenu" });
         AddChild(new Beaver.UI.OrderBoard { Name = "OrderBoard" });
         AddChild(new Beaver.UI.CrewBoard { Name = "CrewBoard" });

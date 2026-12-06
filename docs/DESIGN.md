@@ -294,6 +294,14 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
     - Standing trees are solid (no pushing small trees over yet).
     - No dust or tyre tracks.
   - **Later (M5):** NPC skidder driver collecting the crew's left logs, skid trails becoming roads, forwarder, trucks.
+- 2026-12-06 — **The garage (built, placeholder model).** Producer: a building to buy and store vehicles, a garage with a couple of parking bays and an attached office where vehicles are sold.
+  - **Where:** past the Foreman's Office, in line with the other camp buildings and facing camp (yard −24, −2). Open front, so you drive straight out toward the forest. Two bays to start; the bay list is data (`data/vehicles.json` → `garage`), and the shed is built to fit however many bays it lists.
+  - **Office = the garage counter of the shop.** Every upgrade now says which shop sells it (`"shop"` in `data/upgrades.json`: `tools` or `garage`). The skidder and its winch upgrades (pull, chokers, cable) moved from the Tool Shed to the garage office, so the Tool Shed stays about hand tools. Same menu, same controls, one place to tune.
+  - **Storing:** each vehicle gets a home bay when it's delivered (first free bay; older saves get one on load) and parks there nose out. Its bay is its "send home" spot: `vehicle.park`, and **Fetch** in the garage office for a vehicle that's out (stuck, flipped, left in the woods). Fetch drops the load and is refused while someone is driving it. If every bay is taken, extra vehicles wait on the apron in front.
+  - **Claude's notes / open points for the producer:**
+    - Fetch is free for now. A small tow fee (scaled by distance) would make leaving the skidder in the woods a choice; easy to add once driving distances are known from playtests.
+    - Bays don't limit how many vehicles you can own. Once there's a second vehicle (forwarder), "buy another bay" could be a garage upgrade.
+    - The shop menu is still one list per counter. With more vehicles it should get vehicle cards with a preview; that waits for real models.
 
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?

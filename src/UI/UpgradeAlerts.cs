@@ -10,7 +10,7 @@ namespace Beaver.UI;
 
 /// <summary>
 /// When your money first reaches the price of an upgrade's next level, a notice slides in saying
-/// what you can buy and where (the Tool Shed). Once per upgrade level per session; skipped while
+/// what you can buy and where (the Tool Shed or the Garage). Once per upgrade level per session; skipped while
 /// you're already at the shed.
 /// </summary>
 public partial class UpgradeAlerts : Node
@@ -56,7 +56,7 @@ public partial class UpgradeAlerts : Node
             if (_told.Add($"{def.Id}:{level}")) fresh.Add((def, cost));
         }
         if (fresh.Count == 0) return;
-        bool atShed = ToolShed.Instance?.PlayerInRange == true || ShopMenu.Instance?.IsOpen == true;
+        bool atShed = ToolShed.Instance?.PlayerInRange == true || Garage.Instance?.PlayerInRange == true || ShopMenu.Instance?.IsOpen == true;
         if (atShed) return;
         // One upgrade notice at a time: a newer one replaces it.
         Toasts.Show(fresh.Count == 1 ? "Upgrade available!" : $"{fresh.Count} upgrades available!", Body(fresh), UiStyle.Gold, Stay.Value, key: "upgrades");
@@ -66,7 +66,10 @@ public partial class UpgradeAlerts : Node
     {
         var names = list.Select(u => $"{u.Def.Name} ({NumberFormat.Money(u.Cost)})").ToList();
         string what = names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
-        return $"{what}: buy {(list.Count == 1 ? "it" : "them")} at the Tool Shed next to the log yard.";
+        var shops = list.Select(u => u.Def.Shop.ToLowerInvariant()).Distinct().ToList();
+        string where = shops.Count > 1 ? "the Tool Shed and the Garage"
+            : shops[0] == "garage" ? "the Garage office past the Foreman's Office" : "the Tool Shed next to the log yard";
+        return $"{what}: buy {(list.Count == 1 ? "it" : "them")} at {where}.";
     }
 
     [ConCommand("ui.upgrade_alerts_reset", "Forget which upgrade notices were shown this session")]
