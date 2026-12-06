@@ -38,5 +38,14 @@ public sealed class GameState
     /// <summary>Last saved position of each player, by player id.</summary>
     public Dictionary<int, PlayerPose> Players { get; set; } = new();
 
+    /// <summary>Lifetime team stats (trees felled, logs sold, ...), see <see cref="Stats"/>.</summary>
+    public Dictionary<string, double> Stats { get; set; } = new();
+    /// <summary>Challenges that have become active (baseline) or are done, by id.</summary>
+    public Dictionary<string, ChallengeProgress> Challenges { get; set; } = new();
+    /// <summary>Total experience earned by the team.</summary>
+    public double Xp { get; set; }
+
+    public double GetStat(string id) => Stats.TryGetValue(id, out var v) ? v : 0;
+
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;
 }

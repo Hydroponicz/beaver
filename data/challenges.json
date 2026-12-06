@@ -1,0 +1,33 @@
+// Challenges: team-wide goals that reward XP and money.
+// Per stat they form a ladder: only the first unfinished challenge of each stat is active, and
+// "active" (how many are shown at once) of those, in "order". Progress counts from when a challenge
+// becomes active. Stats: trees_felled, directed_fells (fell where your face notch aimed),
+// branches_cut, logs_limbed (log with every branch gone), logs_bucked, logs_sold, money_earned,
+// upgrades_bought.
+// XP: level 1 -> 2 needs levels.base XP, each level after needs levels.step more.
+{
+  "active": 3,
+  "levels": { "base": 100, "step": 50 },
+  "challenges": [
+    { "id": "fell_1",     "order": 0,  "text": "Fell your first tree",             "stat": "trees_felled",    "target": 1,    "xp": 25,  "money": 0 },
+    { "id": "limb_1",     "order": 1,  "text": "Limb a log (cut off every branch)", "stat": "logs_limbed",     "target": 1,    "xp": 25,  "money": 5 },
+    { "id": "sell_1",     "order": 2,  "text": "Sell a log at the log yard",       "stat": "logs_sold",       "target": 1,    "xp": 25,  "money": 0 },
+    { "id": "upgrade_1",  "order": 3,  "text": "Buy an upgrade at the tool shed",  "stat": "upgrades_bought", "target": 1,    "xp": 40,  "money": 10 },
+    { "id": "fell_5",     "order": 4,  "text": "Fell 5 trees",                     "stat": "trees_felled",    "target": 5,    "xp": 60,  "money": 25 },
+    { "id": "limb_5",     "order": 5,  "text": "Limb 5 logs",                      "stat": "logs_limbed",     "target": 5,    "xp": 60,  "money": 25 },
+    { "id": "direct_3",   "order": 6,  "text": "Fell 3 trees where your notch aims", "stat": "directed_fells", "target": 3,    "xp": 70,  "money": 30 },
+    { "id": "buck_3",     "order": 7,  "text": "Buck 3 logs shorter",              "stat": "logs_bucked",     "target": 3,    "xp": 50,  "money": 20 },
+    { "id": "sell_10",    "order": 8,  "text": "Sell 10 logs",                     "stat": "logs_sold",       "target": 10,   "xp": 90,  "money": 40 },
+    { "id": "earn_500",   "order": 9,  "text": "Earn $500 selling logs",           "stat": "money_earned",    "target": 500,  "xp": 100, "money": 50 },
+    { "id": "branches_100","order": 10, "text": "Cut 100 branches",                "stat": "branches_cut",    "target": 100,  "xp": 100, "money": 40 },
+    { "id": "fell_15",    "order": 11, "text": "Fell 15 trees",                    "stat": "trees_felled",    "target": 15,   "xp": 150, "money": 75 },
+    { "id": "limb_15",    "order": 12, "text": "Limb 15 logs",                     "stat": "logs_limbed",     "target": 15,   "xp": 150, "money": 75 },
+    { "id": "upgrade_5",  "order": 13, "text": "Buy 5 upgrades",                   "stat": "upgrades_bought", "target": 5,    "xp": 150, "money": 0 },
+    { "id": "direct_10",  "order": 14, "text": "Fell 10 trees where your notch aims", "stat": "directed_fells", "target": 10,  "xp": 180, "money": 90 },
+    { "id": "buck_15",    "order": 15, "text": "Buck 15 logs",                     "stat": "logs_bucked",     "target": 15,   "xp": 150, "money": 60 },
+    { "id": "sell_40",    "order": 16, "text": "Sell 40 logs",                     "stat": "logs_sold",       "target": 40,   "xp": 220, "money": 120 },
+    { "id": "earn_2500",  "order": 17, "text": "Earn $2,500 selling logs",         "stat": "money_earned",    "target": 2500, "xp": 300, "money": 150 },
+    { "id": "fell_50",    "order": 18, "text": "Fell 50 trees",                    "stat": "trees_felled",    "target": 50,   "xp": 400, "money": 250 },
+    { "id": "earn_10000", "order": 19, "text": "Earn $10,000 selling logs",        "stat": "money_earned",    "target": 10000,"xp": 800, "money": 500 }
+  ]
+}

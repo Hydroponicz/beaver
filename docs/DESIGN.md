@@ -187,6 +187,13 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Respawn still goes to camp, so a save that leaves you stuck can't trap you.
   - Next: producer plays 15 minutes from a fresh world (pause menu → New world) and reports where it gets boring. That's the M2 check.
 
+- 2026-12-06 — **Notices, challenges, XP, drag camera (built).** Producer asked for all four; the skill tree is left to Claude's timing.
+  - **Upgrade notices:** when your money first crosses the price of an upgrade's next level, a notice slides in at the right edge ("Stronger Rope ($120): buy it at the Tool Shed next to the log yard"). Once per level per session, not while you're at the shed. The same slide-in notices show finished challenges and level ups (`ui.toasts`).
+  - **Challenges:** data-driven ladders in `data/challenges.json` (fell, limb, sell, buck, directed fells, branches, money earned, upgrades bought). One challenge per stat is active at a time, 3 shown under the money with progress bars. Progress counts from when a challenge appears. Rewards: XP plus a little money (kept small next to log income so selling stays the main way to earn). Team-wide, like the wallet; world actions (branches snapping off under a log) don't count as cuts. Counted in the sim on every event, so it is saved and co-op ready.
+  - **XP and levels:** level 2 at 100 XP, each level needs 50 more. A starter session (first tree, limb, sell, first upgrade) reaches level 2.
+  - **Skill tree, Claude's recommendation: build it right after the chainsaw (early M3 → end of M3), not now.** Skills need something to change: with only the axe and rope, most skills would be more of the same stat as the upgrades. With the chainsaw there are real choices (axe vs saw, felling precision, hauling, money). Levels earned before then still count: each level will give a skill point when the tree arrives. Note for later: keep skills about *how* you play (aim assist on the notch, faster limbing streaks, rope tricks) more than raw +% that overlap the shop.
+  - **Drag camera:** while you drag, the third-person camera pulls back, rises and tilts down just enough that every roped log (both ends and the middle) fits on screen, then eases back when you let go. It solves the smallest pull-back each frame (up to 16 m, `cam.drag_*`). Logs in front of you need none; logs trailing behind need the most.
+
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)

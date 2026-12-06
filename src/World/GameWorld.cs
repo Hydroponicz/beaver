@@ -45,6 +45,8 @@ public partial class GameWorld : Node3D
         AddChild(new ToolShed { Name = "ToolShed", Position = shed with { Y = map.Height(shed.X, shed.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
         AddChild(new Beaver.UI.ShopMenu { Name = "ShopMenu" });
         AddChild(new Beaver.UI.PauseMenu { Name = "PauseMenu" });
+        AddChild(new Beaver.UI.Toasts { Name = "Toasts" });
+        AddChild(new Beaver.UI.UpgradeAlerts { Name = "UpgradeAlerts" });
         AddChild(new Beaver.Trees.ForestView { Name = "Forest" });
         SpawnPracticeTree();
         Game.Instance.Events.Subscribe<Beaver.Sim.StateLoaded>(OnStateLoaded);

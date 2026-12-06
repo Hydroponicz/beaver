@@ -54,6 +54,7 @@ public partial class Hud : CanvasLayer
         root.AddChild(_flash);
 
         root.AddChild(new Compass { Name = "Compass" });
+        root.AddChild(new ChallengeTracker { Name = "Challenges" });
 
         // Money, top-right. Counts up toward the real value and pops on income.
         _money = MakeLabel(30);

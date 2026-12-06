@@ -85,6 +85,8 @@ public sealed partial class SaveSystem
         file.State.Resources ??= new Dictionary<string, double>();
         file.State.Players ??= new Dictionary<int, PlayerPose>();
         file.State.Upgrades ??= new Dictionary<string, int>();
+        file.State.Stats ??= new Dictionary<string, double>();
+        file.State.Challenges ??= new Dictionary<string, ChallengeProgress>();
         file.FormatVersion = CurrentFormatVersion;
     }
 

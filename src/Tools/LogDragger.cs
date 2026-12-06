@@ -139,6 +139,23 @@ public partial class LogDragger : Node
             else if (IsDragging && Godot.Input.IsActionJustPressed(Actions.Primary)) Release();
         }
         if (IsDragging) DrawRope();
+        UpdateCameraFraming();
+    }
+
+    /// <summary>Tell the camera which points to keep in view: both ends and the middle of every roped log.</summary>
+    private void UpdateCameraFraming()
+    {
+        var points = _player.Rig.FramePoints;
+        points.Clear();
+        foreach (var rope in _ropes)
+        {
+            if (!IsInstanceValid(rope.Log)) continue;
+            var (a, b) = rope.Log.AxisWorld();
+            points.Add(a + Vector3.Up * 0.4f);
+            points.Add(b + Vector3.Up * 0.4f);
+            points.Add((a + b) * 0.5f + Vector3.Up * 0.4f);
+        }
+        if (points.Count > 0) points.Add(_player.GlobalPosition + Vector3.Up * 1.8f);
     }
 
     /// <summary>The button prompt for ropes right now ("" if none).</summary>
@@ -358,7 +375,7 @@ public partial class LogDragger : Node
         if (d.IsDragging)
         {
             var p = PlayerController.Local!;
-            var sb = new System.Text.StringBuilder($"Dragging {d.RopeCount}/{MaxRopes} log(s), {d.TotalMass:0} kg total, strain {d._pullFraction * 100:0}% of {PullNow / 1000f:0.0} kN{(SharedPull.Value ? " (shared)" : " (each rope)")}{(d.Stuck ? " STUCK" : "")}, walk x{p.DragSpeedMultiplier:0.00}");
+            var sb = new System.Text.StringBuilder($"Dragging {d.RopeCount}/{MaxRopes} log(s), {d.TotalMass:0} kg total, strain {d._pullFraction * 100:0}% of {PullNow / 1000f:0.0} kN{(SharedPull.Value ? " (shared)" : " (each rope)")}{(d.Stuck ? " STUCK" : "")}, walk x{p.DragSpeedMultiplier:0.00}, camera pulled back {p.Rig.FrameExtra:0.0} m");
             foreach (var r in d._ropes)
             {
                 var log = r.Log;
