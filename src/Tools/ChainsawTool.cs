@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Beaver.Core;
 using Beaver.Debugging;
@@ -14,21 +15,22 @@ namespace Beaver.Tools;
 /// <summary>
 /// The chainsaw (bought once at the Tool Shed). No swings: hold the tool button and it cuts
 /// continuously, sending a thin saw pass to the sim several times a second. Its big job is limbing:
-/// hold the button next to a felled log and it strips every branch within reach, so you just walk
-/// along the log. It only saws the trunk of a lying log once no branch is left in reach (limb first,
-/// then buck, like the real thing). Placeholder model and synthesized engine sound.
+/// hold the button next to a felled log and it rips off every branch within reach, so you just walk
+/// along the log. A log that still has branches is never sawn by accident: the trigger only limbs it
+/// (hold Aim too to saw through anyway); once it's limbed, the trigger bucks it.
+/// Placeholder model and synthesized engine sound.
 /// </summary>
 public partial class ChainsawTool : Node3D, IChopTool
 {
     private static readonly CVar<float> Reach = new CVar<float>("saw.reach", 2.0f, "How far the chainsaw reaches from your chest (m)").WithRange(0.5f, 10f);
-    private static readonly CVar<float> Rate = new CVar<float>("saw.rate", 0.1f, "How fast the chain cuts into a trunk (m/s, before wood hardness)", CVarFlags.Cheat).WithRange(0.01f, 10f);
+    private static readonly CVar<float> Rate = new CVar<float>("saw.rate", 0.2f, "How fast the chain cuts into a trunk (m/s, before wood hardness)", CVarFlags.Cheat).WithRange(0.01f, 10f);
     private static readonly CVar<float> Interval = new CVar<float>("saw.interval", 0.08f, "Seconds between saw passes sent to the sim").WithRange(0.02f, 1f);
-    private static readonly CVar<float> LimbRadius = new CVar<float>("saw.limb_radius", 1.9f, "Branches this close to you (m) get stripped while you hold the button").WithRange(0.2f, 6f);
-    private static readonly CVar<float> LimbInterval = new CVar<float>("saw.limb_interval", 0.12f, "Seconds between branches cut while limbing").WithRange(0.01f, 2f);
-    private static readonly CVar<bool> LimbFirst = new("saw.limb_first", true, "On lying logs, strip branches in reach before sawing the trunk");
+    private static readonly CVar<float> LimbRadius = new CVar<float>("saw.limb_radius", 2.4f, "Branches this close to you (m) get stripped while you hold the button").WithRange(0.2f, 6f);
+    private static readonly CVar<float> LimbInterval = new CVar<float>("saw.limb_interval", 0.07f, "Seconds between branches cut while limbing").WithRange(0.01f, 2f);
+    private static readonly CVar<bool> ProtectUnlimbed = new("saw.protect_unlimbed", true, "A log that still has branches is only limbed, never sawn, unless you hold Aim (RMB / L2) too");
     private static readonly CVar<float> Settle = new CVar<float>("saw.settle", 0.25f, "Hold your aim on one spot this long (s) before the chain bites the trunk, so walking along a log while limbing doesn't score it").WithRange(0f, 2f);
     private static readonly CVar<float> MoveCutting = new CVar<float>("saw.move_cut", 0.6f, "Movement speed while sawing a trunk").WithRange(0f, 1f);
-    private static readonly CVar<float> MoveLimbing = new CVar<float>("saw.move_limb", 0.9f, "Movement speed while limbing").WithRange(0f, 1f);
+    private static readonly CVar<float> MoveLimbing = new CVar<float>("saw.move_limb", 1f, "Movement speed while limbing").WithRange(0f, 1f);
     private static readonly CVar<float> Shake = new CVar<float>("saw.shake", 0.05f, "Camera shake per saw pass").WithRange(0f, 1f);
     private static readonly CVar<float> RumbleStrength = new CVar<float>("saw.rumble", 0.5f, "Rumble while cutting").WithRange(0f, 1f);
     private static readonly CVar<float> Volume = new CVar<float>("saw.volume", -9f, "Engine volume (dB)", CVarFlags.Archive).WithRange(-60f, 12f);
@@ -48,7 +50,7 @@ public partial class ChainsawTool : Node3D, IChopTool
     private AudioStreamPlayer3D _engine = null!;
     private float _passTimer, _limbTimer, _pitch = 0.8f, _jitter;
     private bool _equipped;
-    private bool _testHold;
+    private bool _testHold, _testPrecise;
     private int _aimTree = -1;
     private float _aimHeight, _aimSteady;
 
@@ -122,13 +124,35 @@ public partial class ChainsawTool : Node3D, IChopTool
     public string PromptText()
     {
         string button = $"[{InputPrompts.For(Actions.Primary)}]";
+        string both = $"[{InputPrompts.For(Actions.Secondary)}]+{button}";
         if (Target is { IsBranch: true }) return $"{button} Cut branch";
-        if (NextBranch != null && (Target == null || LimbFirst.Value && IsLyingLog(Target.Value))) return $"{button} Strip branches";
-        if (Target is { } t) return IsLyingLog(t) ? $"{button} Saw through" : $"{button} Saw";
+        if (Target is { } t && IsLyingLog(t))
+        {
+            int left = BranchesLeft(t);
+            if (left > 0 && ProtectUnlimbed.Value)
+            {
+                string branches = left == 1 ? "1 branch left" : $"{left} branches left";
+                string strip = NextBranch != null ? $"{button} Strip branches ({branches})" : $"Walk along the log: {branches}";
+                return $"{strip}    {both} Saw through";
+            }
+            return $"{button} Saw through";
+        }
+        if (Target != null) return $"{button} Saw";
+        if (NextBranch != null) return $"{button} Strip branches";
         return "";
     }
 
     private static bool IsLyingLog(ChopTarget t) => TreeManager.Instance?.Data(t.TreeId) is { State: TreeState.Felled };
+
+    /// <summary>Uncut branches on the log piece you're aiming at (0 for standing trees and stumps).</summary>
+    private static int BranchesLeft(ChopTarget t)
+    {
+        var tree = TreeManager.Instance?.Data(t.TreeId);
+        if (tree == null || tree.State != TreeState.Felled) return 0;
+        var piece = tree.Pieces.Find(p => p.Start == t.PieceStart);
+        if (piece == null || piece.IsStump) return 0;
+        return tree.BranchesOn(piece).Count();
+    }
 
     public override void _Process(double delta)
     {
@@ -143,13 +167,18 @@ public partial class ChainsawTool : Node3D, IChopTool
         UpdateTarget(blocked);
         NextBranch = canUse ? FindBranch() : null;
 
+        // Limbing never touches the trunk: a log that still has branches only gets limbed. Hold Aim as
+        // well to saw through it anyway. Once it's limbed, the trigger saws through it (bucking).
+        bool precise = _testPrecise || Godot.Input.IsActionPressed(Actions.Secondary);
+        bool trunkLocked = Target is { IsBranch: false } aim && ProtectUnlimbed.Value && !precise && BranchesLeft(aim) > 0;
+        _marker.Visible = _marker.Visible && !trunkLocked;
+
         Mode mode = Mode.Idle;
         if (held)
         {
             if (Target is { IsBranch: true }) mode = Mode.Limbing;
-            else if (NextBranch != null && (Target == null || LimbFirst.Value && IsLyingLog(Target.Value))) mode = Mode.Limbing;
-            else if (Target != null) mode = Mode.Cutting;
-            else mode = Mode.Revving;
+            else if (Target == null || trunkLocked) mode = NextBranch != null ? Mode.Limbing : Mode.Revving;
+            else mode = Mode.Cutting;
         }
         Current = mode;
 
@@ -294,12 +323,21 @@ public partial class ChainsawTool : Node3D, IChopTool
         return on ? "Holding the trigger." : "Released.";
     }
 
+    [ConCommand("saw.aim", "Hold Aim without input (testing: lets the saw cut logs that still have branches): saw.aim [1|0]")]
+    private static string AimCmd(bool on = true)
+    {
+        var saw = PlayerController.Local?.Saw;
+        if (saw == null) return "No player.";
+        saw._testPrecise = on;
+        return on ? "Holding Aim." : "Released Aim.";
+    }
+
     [ConCommand("saw.status", "What the chainsaw is doing and aiming at")]
     private static string StatusCmd()
     {
         var saw = PlayerController.Local?.Saw;
         if (saw == null) return "No player.";
-        string target = saw.Target is { } t ? $"tree #{t.TreeId} {(t.IsBranch ? $"branch {t.Branch}" : $"h={t.Height:0.00}m")}" : "none";
+        string target = saw.Target is { } t ? $"tree #{t.TreeId} {(t.IsBranch ? $"branch {t.Branch}" : $"h={t.Height:0.00}m, {BranchesLeft(t)} branches left on that log")}" : "none";
         string branch = saw.NextBranch is { } b ? $"tree #{b.Tree} branch {b.Branch} at {b.At:F1}" : "none in reach";
         float power = Rate.Value * Interval.Value / ChopRules.Bite.Value * SpeedNow;
         return $"equipped={saw.Equipped} mode={saw.Current} target={target}\nnext branch: {branch}\n" +

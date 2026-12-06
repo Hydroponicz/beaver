@@ -211,6 +211,12 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Next: orders at a Foreman's Office** (a new building near the yard and shed). Orders like "the mill wants 3 birch logs over 4 m: +$120" give short goals and make logs differ (species, length, limbed). Data-driven, run in the sim, controller-first board UI.
   - Money now shows exact up to $9,999.99 ("$1,200.00", not "$1.20K"); the K/M suffixes start at $10,000.
 
+- 2026-12-06 — **Chainsaw vs axe tuning after the first saw playtest.** Producer: the saw needs to cut about twice as fast to feel worth it, the axe should take a fair bit longer, the axe should no longer swing while you hold the button, and the saw kept sawing into logs while they were trying to limb them.
+  - **Chainsaw 2× faster:** `saw.rate` 0.1 → 0.2 m/s. A 46 cm pine falls in ~1.3 s of sawing.
+  - **Axe slower:** base chop power 1 → 0.5 (`axe.power`), so the same small pine takes ~12 hits instead of 6. Sharper Edge levels still multiply on top, so the axe track keeps its value. Claude's note: this also makes the road to $1,200 longer, and the producer already got bored at $174. Watch the first 15 minutes in the next playtest; if they drag, lower the chainsaw price or make the early Sharper Edge levels cheaper rather than speeding the axe back up.
+  - **One press = one swing.** Holding no longer repeats. A press during a swing is remembered for 0.35 s (`axe.buffer`), so tapping in rhythm chains swings smoothly. `axe.hold_to_swing 1` brings back hold-to-swing for comparison.
+  - **Limbing never cuts the log.** A log that still has branches is only limbed by the trigger, whatever you aim at. The prompt counts what's left ("Strip branches (5 left)", or "Walk along the log: 2 branches left" when none are in reach). Hold Aim (RMB / L2) with the trigger to saw through an unlimbed log anyway. A limbed log gets sawn by the trigger (bucking). Limbing is faster and wider: 2.4 m reach, a branch every 0.07 s, full walking speed.
+
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
