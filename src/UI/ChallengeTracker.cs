@@ -23,6 +23,8 @@ public partial class ChallengeTracker : Control
     private Label _level = null!;
     private ProgressBar _xpBar = null!;
     private VBoxContainer _rows = null!;
+    private VBoxContainer _orders = null!;
+    private string _ordersKey = "";
     private double _refresh;
     private string _shownKey = "";
 
@@ -43,16 +45,28 @@ public partial class ChallengeTracker : Control
         _rows = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         _rows.AddThemeConstantOverride("separation", 6);
         _box.AddChild(_rows);
+        // Foreman's Office orders you're working on, below the challenges.
+        _orders = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _orders.AddThemeConstantOverride("separation", 6);
+        _box.AddChild(_orders);
 
         var events = Game.Instance.Events;
         events.Subscribe<ChallengeCompleted>(OnCompleted);
         events.Subscribe<LevelUp>(OnLevelUp);
+        events.Subscribe<OrderProgress>(OnOrderProgress);
+        events.Subscribe<OrderCompleted>(OnOrderCompleted);
+        events.Subscribe<OrderTaken>(OnOrderChanged);
+        events.Subscribe<OrderDropped>(OnOrderChanged);
     }
 
     public override void _ExitTree()
     {
         Game.Instance.Events.Unsubscribe<ChallengeCompleted>(OnCompleted);
         Game.Instance.Events.Unsubscribe<LevelUp>(OnLevelUp);
+        Game.Instance.Events.Unsubscribe<OrderProgress>(OnOrderProgress);
+        Game.Instance.Events.Unsubscribe<OrderCompleted>(OnOrderCompleted);
+        Game.Instance.Events.Unsubscribe<OrderTaken>(OnOrderChanged);
+        Game.Instance.Events.Unsubscribe<OrderDropped>(OnOrderChanged);
     }
 
     private static ProgressBar Bar(Color fill, float height)
@@ -113,6 +127,65 @@ public partial class ChallengeTracker : Control
             row.GetChild(0).GetChild<Label>(1).Text = $"{Count(p, c)}/{Count(c.Target, c)}";
             row.GetChild<ProgressBar>(1).Value = c.Target > 0 ? p / c.Target : 0;
         }
+        RefreshOrders(state);
+    }
+
+    private void RefreshOrders(GameState state)
+    {
+        var taken = Orders.Taken(state).OrderBy(o => o.Id).ToList();
+        string key = string.Join(",", taken.Select(o => o.Id));
+        if (key != _ordersKey)
+        {
+            _ordersKey = key;
+            foreach (var child in _orders.GetChildren()) child.QueueFree();
+            if (taken.Count > 0) _orders.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore });
+            foreach (var o in taken)
+            {
+                var row = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Name = $"Order{o.Id}" };
+                row.AddThemeConstantOverride("separation", 1);
+                var line = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+                var client = UiStyle.Label($"Order: {o.Client}", 16, OrderBoard.Accent);
+                client.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                line.AddChild(client);
+                line.AddChild(UiStyle.Label("", 16, UiStyle.Gold));
+                row.AddChild(line);
+                var what = UiStyle.Label(o.Describe(), 14, new Color(1, 1, 1, 0.8f));
+                what.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+                what.ClipText = true;
+                what.CustomMinimumSize = new Vector2(Width, 0);
+                row.AddChild(what);
+                row.AddChild(Bar(OrderBoard.Accent, 4));
+                _orders.AddChild(row);
+            }
+        }
+        int i = 0;
+        foreach (var child in _orders.GetChildren())
+        {
+            if (child is not VBoxContainer row || i >= taken.Count) continue;
+            var o = taken[i++];
+            row.GetChild(0).GetChild<Label>(1).Text = $"{o.Delivered}/{o.Count}";
+            row.GetChild<ProgressBar>(2).Value = o.Count > 0 ? (double)o.Delivered / o.Count : 0;
+        }
+    }
+
+    private void OnOrderChanged(SimEvent e) => _refresh = 0;
+
+    private void OnOrderProgress(OrderProgress e)
+    {
+        _refresh = 0;
+        if (e.Delivered >= e.Count) return; // the completed notice says it
+        var o = Game.Instance.Sim.State.Orders.Find(x => x.Id == e.OrderId);
+        if (o == null) return;
+        Toasts.Show($"{o.Client} order: {e.Delivered}/{e.Count}", $"{o.Left} more to go.", OrderBoard.Accent, 4f, key: $"order{o.Id}");
+    }
+
+    private void OnOrderCompleted(OrderCompleted e)
+    {
+        _refresh = 0;
+        Toasts.Show("Order complete!", $"{e.Client}\n+{NumberFormat.Money(e.Bonus)} bonus   +{e.Xp:0} XP", UiStyle.Good, key: $"order{e.OrderId}");
+        var p = Beaver.Player.PlayerController.Local;
+        if (p != null) Beaver.Fx.FxManager.Instance?.Play(Beaver.Fx.SynthSounds.Cash, p.GlobalPosition, -2f, 1.25f);
+        Beaver.Input.Rumble.Play(0.3f, 0.2f, 0.15f);
     }
 
     private static string Count(double v, ChallengeDef c) =>

@@ -143,6 +143,9 @@ public partial class Hints : Control
     {
         Complete("sold");
         Show("shop");
+        // A few sales in, point at the Foreman's Office (unless you've found it already).
+        var state = Game.Instance.Sim.State;
+        if (state.GetStat(Stats.LogsSold) >= 3 && !Orders.Taken(state).Any()) Show("orders");
     }
 
     private void OnBranchCut(BranchCut e) { if (e.PlayerId == Simulation.LocalPlayerId) Complete("branch_cut"); }

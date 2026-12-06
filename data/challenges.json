@@ -28,6 +28,9 @@
     { "id": "sell_40",    "order": 16, "text": "Sell 40 logs",                     "stat": "logs_sold",       "target": 40,   "xp": 220, "money": 120 },
     { "id": "earn_2500",  "order": 17, "text": "Earn $2,500 selling logs",         "stat": "money_earned",    "target": 2500, "xp": 300, "money": 150 },
     { "id": "fell_50",    "order": 18, "text": "Fell 50 trees",                    "stat": "trees_felled",    "target": 50,   "xp": 400, "money": 250 },
-    { "id": "earn_10000", "order": 19, "text": "Earn $10,000 selling logs",        "stat": "money_earned",    "target": 10000,"xp": 800, "money": 500 }
+    { "id": "earn_10000", "order": 19, "text": "Earn $10,000 selling logs",        "stat": "money_earned",    "target": 10000,"xp": 800, "money": 500 },
+    { "id": "order_1",    "order": 6,  "text": "Fill an order from the Foreman's Office", "stat": "orders_completed", "target": 1, "xp": 50, "money": 15 },
+    { "id": "order_5",    "order": 14, "text": "Fill 5 orders",                    "stat": "orders_completed", "target": 5,    "xp": 200, "money": 50 },
+    { "id": "order_15",   "order": 20, "text": "Fill 15 orders",                   "stat": "orders_completed", "target": 15,   "xp": 500, "money": 200 }
   ]
 }

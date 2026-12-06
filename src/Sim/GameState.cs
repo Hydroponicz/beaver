@@ -45,6 +45,12 @@ public sealed class GameState
     /// <summary>Total experience earned by the team.</summary>
     public double Xp { get; set; }
 
+    /// <summary>Foreman's Office orders: offered and taken.</summary>
+    public List<Order> Orders { get; set; } = new();
+    public int NextOrderId { get; set; } = 1;
+    /// <summary>How many orders have been rolled (seeds the next roll, so it's deterministic).</summary>
+    public int OrderRolls { get; set; }
+
     public double GetStat(string id) => Stats.TryGetValue(id, out var v) ? v : 0;
 
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;

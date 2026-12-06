@@ -138,6 +138,7 @@ public sealed class Simulation
     {
         _events.Add(evt);
         Progression.OnEvent(_ctx, evt); // stats, challenges, XP (may emit more events)
+        Orders.OnEvent(_ctx, evt);      // sold logs count towards taken orders
     }
 
     /// <summary>Moves all pending events into <paramref name="into"/> and clears the queue.</summary>

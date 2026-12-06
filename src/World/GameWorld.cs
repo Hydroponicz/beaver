@@ -43,7 +43,11 @@ public partial class GameWorld : Node3D
         // Tool shed beside the yard (on the spawn side, facing camp), with the shop menu it opens.
         var shed = new Vector3(yard.X + 8f, 0, yard.Z - 2f);
         AddChild(new ToolShed { Name = "ToolShed", Position = shed with { Y = map.Height(shed.X, shed.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
+        // Foreman's Office on the other side of the yard (order board out front, facing camp).
+        var office = new Vector3(yard.X - 9f, 0, yard.Z - 2f);
+        AddChild(new ForemansOffice { Name = "ForemansOffice", Position = office with { Y = map.Height(office.X, office.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
         AddChild(new Beaver.UI.ShopMenu { Name = "ShopMenu" });
+        AddChild(new Beaver.UI.OrderBoard { Name = "OrderBoard" });
         AddChild(new Beaver.UI.PauseMenu { Name = "PauseMenu" });
         AddChild(new Beaver.UI.Toasts { Name = "Toasts" });
         AddChild(new Beaver.UI.UpgradeAlerts { Name = "UpgradeAlerts" });

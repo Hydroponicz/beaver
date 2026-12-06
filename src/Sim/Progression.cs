@@ -39,6 +39,7 @@ public static class Stats
     public const string LogsSold = "logs_sold";
     public const string MoneyEarned = "money_earned";
     public const string UpgradesBought = "upgrades_bought";
+    public const string OrdersCompleted = "orders_completed";
 }
 
 /// <summary>Challenge definitions and the XP curve (data/challenges.json).</summary>
@@ -150,6 +151,7 @@ public static class Progression
         PieceLimbed => (Stats.LogsLimbed, 1), // the last branch may have snapped off by itself: still your log
         LogSplit e when e.PlayerId != Simulation.WorldPlayerId => (Stats.LogsBucked, 1),
         LogSold e => (Stats.LogsSold, 1),
+        OrderCompleted => (Stats.OrdersCompleted, 1),
         MoneyChanged e when e.Reason.StartsWith("upgrade:", StringComparison.Ordinal) => (Stats.UpgradesBought, 1),
         _ => (null, 0),
     };

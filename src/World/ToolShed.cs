@@ -52,7 +52,7 @@ public partial class ToolShed : Node3D
         foreach (int side in new[] { 1, -1 })
             AddChild(new Label3D
             {
-                Text = "TOOL SHED", FontSize = 96, PixelSize = 0.004f, OutlineSize = 12, Modulate = new Color("FFF1D6"),
+                Text = "TOOL SHED", DoubleSided = false, FontSize = 96, PixelSize = 0.004f, OutlineSize = 12, Modulate = new Color("FFF1D6"),
                 Position = new Vector3(0, 3.0f, 1.25f * side), RotationDegrees = new Vector3(0, side > 0 ? 0 : 180, 0),
             });
     }

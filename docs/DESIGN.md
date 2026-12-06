@@ -217,6 +217,15 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **One press = one swing.** Holding no longer repeats. A press during a swing is remembered for 0.35 s (`axe.buffer`), so tapping in rhythm chains swings smoothly. `axe.hold_to_swing 1` brings back hold-to-swing for comparison.
   - **Limbing never cuts the log.** A log that still has branches is only limbed by the trigger, whatever you aim at. The prompt counts what's left ("Strip branches (5 left)", or "Walk along the log: 2 branches left" when none are in reach). Hold Aim (RMB / L2) with the trigger to saw through an unlimbed log anyway. A limbed log gets sawn by the trigger (bucking). Limbing is faster and wider: 2.4 m reach, a branch every 0.07 s, full walking speed.
 
+- 2026-12-06 — **Drag camera pulls back less.** Producer: much too far out, especially with long trees. The camera now keeps only the first 5 m of each roped log in view (from the end nearest you, `cam.drag_frame_length`), at most 7 m of pull-back (was 16), with less tilt. An 11 m pine needs ~2 m of pull-back.
+
+- 2026-12-06 — **Foreman's Office and orders (built).** A log cabin on the other side of the log yard from the tool shed, with an order board out front (Interact). Short goals that make logs differ:
+  - The board offers 3 orders: who wants it, what (species, length range, thickness, limbed), the bonus and XP. You can work on 2 at once. Take one, then **sell fitting logs at the log yard as usual**: each one that fits counts towards your oldest fitting order, and the last one pays the bonus (on top of the normal sale price, roughly +50%) and XP. Logs still sell normally whether or not they fit.
+  - Templates in `data/orders.json` (ranges rolled when an order goes up): Sawmill (long limbed pine), Plywood mill (limbed birch), Pulp mill (any logs, easy), Firewood yard (lots of short logs, offered only once you own the chainsaw, since it's bucking work), Fence builder (2–3.5 m pine posts, level 2), Furniture maker (thick birch, level 2), Cabin builder (long thick pine, level 3).
+  - The board prefers kinds you don't already have. Dropping an order asks twice and puts a new one up. Orders are saved with the world and rolled deterministically from the world seed (co-op ready).
+  - Feedback: your orders show under the challenges with progress bars; the timber card says "Fits your Sawmill order (1/3)" or "Limb it to fit your Sawmill order"; a notice per delivered log and a bigger one when it's done. New challenges: fill 1 / 5 / 15 orders. A hint points at the office after your third sale.
+  - Claude's note: orders are where species, length and limbing start to matter. Later they're the natural hook for the sawmill (M6) and for trucks (M5: bigger orders delivered by truck).
+
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)

@@ -32,4 +32,6 @@ public sealed record PieceLimbed(int TreeId, int PieceStart, int PlayerId) : Sim
 public sealed record LogSplit(int TreeId, int OldStart, int OldEnd, int CutBand, int PlayerId) : SimEvent;
 
 /// <summary>A log was sold (it no longer exists).</summary>
-public sealed record LogSold(int TreeId, int PieceStart, double Value, bool Limbed, int PlayerId) : SimEvent;
+/// <summary>A log was sold. Species, length (m) and butt diameter (m) let orders check it after the log is gone.</summary>
+public sealed record LogSold(int TreeId, int PieceStart, double Value, bool Limbed, int PlayerId,
+    string Species = "", float Length = 0, float Diameter = 0) : SimEvent;

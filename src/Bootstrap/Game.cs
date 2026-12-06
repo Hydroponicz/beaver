@@ -142,6 +142,11 @@ public partial class Game : Node
         using var c = FileAccess.Open(challenges, FileAccess.ModeFlags.Read);
         if (c == null) Log.Error($"Missing {challenges}");
         else Log.Debug($"Loaded {Beaver.Sim.ChallengeDb.LoadJson(c.GetAsText())} challenges.");
+
+        const string orders = "res://data/orders.json";
+        using var o = FileAccess.Open(orders, FileAccess.ModeFlags.Read);
+        if (o == null) Log.Error($"Missing {orders}");
+        else Log.Debug($"Loaded {Beaver.Sim.OrderDb.LoadJson(o.GetAsText())} order templates.");
     }
 
     public override void _Notification(int what)

@@ -207,9 +207,10 @@ public sealed record SellLogCommand(int TreeId, int PieceStart) : ISimCommand
         if (tree == null || piece == null || tree.State != TreeState.Felled) return;
         double value = LogPricing.Value(tree, piece);
         bool limbed = tree.IsLimbed(piece);
+        var info = LogInfo.For(tree, piece);
         tree.Pieces.Remove(piece);
         Economy.AddMoney(ctx, value, "sell_log");
-        ctx.Emit(new LogSold(TreeId, PieceStart, value, limbed, ctx.PlayerId));
+        ctx.Emit(new LogSold(TreeId, PieceStart, value, limbed, ctx.PlayerId, tree.Species, info.Length, info.Diameter));
     }
 }
 
