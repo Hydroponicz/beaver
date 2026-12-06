@@ -59,6 +59,8 @@ public partial class CameraRig : Node3D
     /// <summary>Extra camera height (m), e.g. negative while knocked down.</summary>
     public float HeightOffset { get; set; }
     public float Yaw => _yaw;
+    /// <summary>Face a direction instantly (restoring a save).</summary>
+    public void SetYaw(float yaw) => _yaw = Mathf.Wrap(yaw, -Mathf.Pi, Mathf.Pi);
     public bool IsFirstPerson => FirstPerson.Value;
 
     /// <summary>Camera-relative flat basis for movement.</summary>

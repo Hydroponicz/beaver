@@ -35,5 +35,8 @@ public sealed class GameState
     /// <summary>Owned upgrade levels by upgrade id (missing = level 0). Shared by the whole team.</summary>
     public Dictionary<string, int> Upgrades { get; set; } = new();
 
+    /// <summary>Last saved position of each player, by player id.</summary>
+    public Dictionary<int, PlayerPose> Players { get; set; } = new();
+
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;
 }

@@ -83,6 +83,8 @@ public sealed partial class SaveSystem
         // Example for the future:
         // if (file.FormatVersion == 1) { ...; file.FormatVersion = 2; }
         file.State.Resources ??= new Dictionary<string, double>();
+        file.State.Players ??= new Dictionary<int, PlayerPose>();
+        file.State.Upgrades ??= new Dictionary<string, int>();
         file.FormatVersion = CurrentFormatVersion;
     }
 

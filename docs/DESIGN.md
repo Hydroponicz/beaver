@@ -180,6 +180,13 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Every roped log is knockdown-safe (`player.knock_rope_safe`), with the same grace after letting go.
 - 2026-12-06 — **Buried branches.** Producer saw birch limbs stuck in the ground. The old rule only ran once when a tree settled and only looked at branch direction, so on slopes (and after rolling or dragging) 8 of 26 test branches stayed buried. Now every branch is checked against the terrain a few times a second and snaps off once it pokes into the ground: 0 buried in the same test.
 
+- 2026-12-06 — **Plan agreed: finish M2 before M3.** Producer chose to close M2 first (saving + pause menu, then a 15-minute playtest from a fresh world). For M3: the **chainsaw starts at $2,000** at the Tool Shed, and there is **no fuel or chain wear** (no chores). Proposed, still to confirm when M3 starts: the chainsaw cuts continuously with the same notching grid, two tool slots (axe stays best for limbing), bar length and engine power upgrade tracks, bigger old trees deeper in the forest.
+- 2026-12-06 — **M2 part 4: saving and pause menu (built).**
+  - Your world (money, upgrades, trees, logs where they lie, where you stand and face) is **saved automatically**: every 2 minutes, after buying an upgrade, and whenever you quit (window close, pause menu, console). It **loads at launch**. One world slot for now; the previous save is kept as a .bak.
+  - **Pause menu** (Esc / Start): Resume, Settings (mouse/controller look, FOV, camera shake, invert Y, first person, hints, autosave), Save now, New world (asks first, backs the old world up to `world-previous`, shows the hints again), Save & quit. It pauses the game in single player; in co-op it will only open the menu.
+  - Respawn still goes to camp, so a save that leaves you stuck can't trap you.
+  - Next: producer plays 15 minutes from a fresh world (pause menu → New world) and reports where it gets boring. That's the M2 check.
+
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)

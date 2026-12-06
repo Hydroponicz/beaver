@@ -102,6 +102,29 @@ public partial class PlayerController : CharacterBody3D
         SetRenderLayer(this, Beaver.Core.RenderLayers.Player);
 
         Game.Instance.SetMouseCaptured(true);
+        Game.Instance.BeforeSave += RecordPose;
+        Game.Instance.Events.Subscribe<Beaver.Sim.StateLoaded>(OnStateLoaded);
+        RestorePose();
+    }
+
+    /// <summary>Write where you stand into the sim, so the save puts you back there.</summary>
+    private void RecordPose()
+    {
+        var p = GlobalPosition;
+        Game.Instance.Sim.Execute(new Beaver.Sim.SetPlayerPoseCommand(p.X, p.Y, p.Z, Rig.Yaw));
+    }
+
+    private void OnStateLoaded(Beaver.Sim.StateLoaded e) => CallDeferred(MethodName.RestorePose);
+
+    /// <summary>Move to the saved position (never under the ground), or stay at the spawn if there is none.</summary>
+    private void RestorePose()
+    {
+        if (!Game.Instance.Sim.State.Players.TryGetValue(Beaver.Sim.Simulation.LocalPlayerId, out var pose)) return;
+        float ground = Game.Instance.Sim.World.Height(pose.X, pose.Z);
+        GlobalPosition = new Vector3(pose.X, Mathf.Max(pose.Y, ground) + 0.1f, pose.Z);
+        Velocity = Vector3.Zero;
+        Rig.SetYaw(pose.Yaw);
+        ResetPhysicsInterpolation(); // keep SpawnPoint at camp: respawn is the way out if a save left you stuck
     }
 
     /// <summary>Moves every mesh under <paramref name="node"/> to a render layer (see <see cref="Beaver.Core.RenderLayers.Player"/>).</summary>
@@ -119,6 +142,8 @@ public partial class PlayerController : CharacterBody3D
 
     public override void _ExitTree()
     {
+        Game.Instance.BeforeSave -= RecordPose;
+        Game.Instance.Events.Unsubscribe<Beaver.Sim.StateLoaded>(OnStateLoaded);
         MaxSlope.Changed -= ApplyFloorSettings;
         SnapLength.Changed -= ApplyFloorSettings;
         CameraRig.FirstPerson.Changed -= UpdateBodyVisibility;
@@ -139,7 +164,7 @@ public partial class PlayerController : CharacterBody3D
         if (Game.Instance.GameplayInputBlocked) return;
         if (e.IsActionPressed(Actions.Pause))
         {
-            Game.Instance.SetMouseCaptured(false);
+            Beaver.UI.PauseMenu.Open();
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseButton { Pressed: true } && Godot.Input.MouseMode != Godot.Input.MouseModeEnum.Captured)

@@ -21,10 +21,7 @@ public partial class ShopMenu : CanvasLayer
 {
     public static ShopMenu? Instance { get; private set; }
 
-    private static readonly Color Gold = new("F2D16B");
-    private static readonly Color Dim = new(1, 1, 1, 0.6f);
-    private static readonly Color Bad = new("F0604D");
-    private static readonly Color Good = new("9BD46A");
+    private static readonly Color Gold = UiStyle.Gold, Dim = UiStyle.Dim, Bad = UiStyle.Bad, Good = UiStyle.Good;
 
     private sealed class Row
     {
@@ -73,14 +70,7 @@ public partial class ShopMenu : CanvasLayer
         center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(center);
 
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(680, 0) };
-        panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.09f, 0.08f, 0.07f, 0.94f),
-            CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10,
-            ContentMarginLeft = 26, ContentMarginRight = 26, ContentMarginTop = 20, ContentMarginBottom = 18,
-            BorderColor = new Color("6B4F33"), BorderWidthTop = 2, BorderWidthBottom = 2, BorderWidthLeft = 2, BorderWidthRight = 2,
-        });
+        var panel = UiStyle.Panel(680);
         center.AddChild(panel);
 
         var box = new VBoxContainer();
@@ -194,6 +184,7 @@ public partial class ShopMenu : CanvasLayer
     {
         double value = def.ValueAt(level);
         string text = string.Format(CultureInfo.InvariantCulture, def.Format, value);
+        if (def.Stat == "rope_count" && value == 1) text = "1 rope";
         if (def.Stat == "rope_pull")
         {
             // Capacity scales with pull: swap the owned level's multiplier for this level's.
@@ -297,33 +288,8 @@ public partial class ShopMenu : CanvasLayer
         }
     }
 
-    private static Label MakeLabel(string text, int size, Color color)
-    {
-        var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
-        l.AddThemeFontSizeOverride("font_size", size);
-        l.AddThemeColorOverride("font_color", color);
-        l.AddThemeConstantOverride("outline_size", 4);
-        l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.6f));
-        return l;
-    }
-
-    private static Button MakeButton(string text)
-    {
-        var b = new Button { Text = text, FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(120, 44) };
-        b.AddThemeFontSizeOverride("font_size", 20);
-        var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.08f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6 };
-        var focus = new StyleBoxFlat
-        {
-            BgColor = new Color(1, 1, 1, 0.16f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6,
-            BorderColor = Gold, BorderWidthTop = 3, BorderWidthBottom = 3, BorderWidthLeft = 3, BorderWidthRight = 3,
-        };
-        b.AddThemeStyleboxOverride("normal", normal);
-        b.AddThemeStyleboxOverride("hover", focus);
-        b.AddThemeStyleboxOverride("pressed", focus);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeStyleboxOverride("disabled", new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.03f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6 });
-        return b;
-    }
+    private static Label MakeLabel(string text, int size, Color color) => UiStyle.Label(text, size, color);
+    private static Button MakeButton(string text) => UiStyle.Button(text);
 
     // ------------------------------------------------------------------ console
 
