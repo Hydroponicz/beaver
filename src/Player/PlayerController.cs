@@ -38,6 +38,7 @@ public partial class PlayerController : CharacterBody3D
     public CameraRig Rig { get; private set; } = null!;
     public Beaver.Tools.AxeTool Axe { get; private set; } = null!;
     public Beaver.Tools.LogDragger Dragger { get; private set; } = null!;
+    public Knockdown Knockdown { get; private set; } = null!;
 
     /// <summary>Set by tools while in use: the body turns to face where the camera looks.</summary>
     public bool FaceCamera { get; set; }
@@ -80,11 +81,18 @@ public partial class PlayerController : CharacterBody3D
 
         CollisionLayer = Beaver.Core.Layers.Player;
         CollisionMask = Beaver.Core.Layers.World | Beaver.Core.Layers.Trees;
+        // Logs never carry you along (no riding a sliding log downhill); you just stand on them.
+        PlatformFloorLayers = Beaver.Core.Layers.World;
+        PlatformWallLayers = 0;
+        PlatformOnLeave = PlatformOnLeaveEnum.DoNothing;
 
         Axe = new Beaver.Tools.AxeTool { Name = "Axe" };
         AddChild(Axe);
         Dragger = new Beaver.Tools.LogDragger { Name = "Dragger" };
         AddChild(Dragger);
+        Knockdown = new Knockdown { Name = "Knockdown" };
+        Knockdown.Init(this, _body, 0.35f, 1.8f);
+        AddChild(Knockdown);
 
         Rig = new CameraRig { Name = "CameraRig" };
         Rig.Init(this, GetRid());
@@ -137,7 +145,8 @@ public partial class PlayerController : CharacterBody3D
     {
         using var _ = Profiler.Measure("Player.Physics");
         float dt = (float)delta;
-        bool blocked = Game.Instance.GameplayInputBlocked;
+        bool down = Knockdown.IsDown;
+        bool blocked = Game.Instance.GameplayInputBlocked || down;
 
         Vector2 input = blocked ? Vector2.Zero
             : Godot.Input.GetVector(Actions.MoveLeft, Actions.MoveRight, Actions.MoveForward, Actions.MoveBack);
@@ -167,7 +176,8 @@ public partial class PlayerController : CharacterBody3D
             _coyoteTimer = 0;
         }
 
-        float control = IsOnFloor() ? 1f : AirControl.Value;
+        // Knocked down: no control. Thrown first, then you slide to a stop on the ground.
+        float control = down ? (IsOnFloor() ? 0.35f : 0f) : IsOnFloor() ? 1f : AirControl.Value;
         Vector3 horizontal = new(v.X, 0, v.Z);
         horizontal = horizontal.Lerp(wish * speed, 1f - Mathf.Exp(-Acceleration.Value * control * dt));
         if (LeashDirection != Vector3.Zero)
@@ -183,7 +193,8 @@ public partial class PlayerController : CharacterBody3D
 
         // Body faces movement in third person; faces the camera in first person.
         float targetYaw = Rotation.Y;
-        if (Rig.IsFirstPerson || FaceCamera) targetYaw = Rig.Yaw;
+        if (down) targetYaw = Rotation.Y;
+        else if (Rig.IsFirstPerson || FaceCamera) targetYaw = Rig.Yaw;
         else if (wish.LengthSquared() > 0.01f) targetYaw = Mathf.Atan2(-wish.X, -wish.Z);
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, targetYaw, 1f - Mathf.Exp(-TurnSpeed.Value * dt)), 0);
 

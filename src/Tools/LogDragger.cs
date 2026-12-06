@@ -93,7 +93,7 @@ public partial class LogDragger : Node
 
     public override void _Process(double delta)
     {
-        bool blocked = Game.Instance.GameplayInputBlocked;
+        bool blocked = Game.Instance.GameplayInputBlocked || _player.Knockdown.IsDown;
         if (IsDragging)
         {
             Candidate = null;

@@ -51,6 +51,7 @@ Add after `--` in the editor's run arguments or on the command line:
 | Saves | `save [slot]`, `load [slot]`, `saves`, `save.delete` |
 | Simulation | `sim.info`, `sim.pause`, `sim.step`, var `sim.tickrate` |
 | Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` (incl. `player.push_force`, `player.push_max_speed` for shoving logs, `player.max_slope`, `player.floor_snap`) |
+| Knockdown | `player.knockdown_test [speed]`, `player.knockdown_status` (touching logs, state, count), `player.knock_throw [speed] [distance] [roll\|under]` (rolls the nearest log at you, or slides it out from under you); vars `player.knockdown`, `player.knock_speed`, `player.knock_min_mass`, `player.knock_felling`, `player.footing_speed`, `player.down_time`, `player.knockback`, `player.knock_grace` |
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
 | Input | `input.simkey`, `input.hold <action> <s>`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |

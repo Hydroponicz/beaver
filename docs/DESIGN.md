@@ -138,15 +138,19 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Logs could fall **through the terrain** (fast trunk tip vs. a heightfield with no thickness). Logs now use continuous collision, plus a safety net that lifts a log back up if it ends fully under the ground.
   - A log snagged on its own stump. A dragged log now ignores its own stump.
   - **Rope sledding exploit:** standing on the log you drag made the rope pull the log along under you. The rope now doesn't pull while you stand on that log.
-  - Open: a log that slides down a steep slope by itself (gravity) can still be ridden. Kept for now as emergent fun; producer to decide.
+  - ~~Open: a log that slides down a steep slope by itself can still be ridden.~~ Decided below: riding removed.
 - 2026-12-06 — Producer playtest: notching striped the bark up the whole trunk (fixed: a mesh merge bug since M1).
 - 2026-12-06 — **Reading weight and value (producer request).** Players must be able to judge a tree or log at a glance.
   - **Timber card** next to the crosshair when you look at a tree/log (within 9 m), aim the axe at it, or drag it: species, length, diameter, weight with a meter, a weight class and value. Classes come from the live drag settings, so they stay true when pull strength changes (upgrades): **Light** (barely slows you, ≤ 360 kg), **Heavy** (drags at x% walking speed), **Too heavy** (won't move on flat ground at your current pull, ~1.5 t: buck it). The meter's tick marks are the class lines. Values: standing trees show what they yield limbed; logs show the price now and limbed.
   - **Bucking preview:** with the axe on a log, the card shows the two pieces' length and weight, colored by class, and a painted ring marks where it would split (the deepest existing cut once you have started one). This turns "too heavy" into a clear next step.
   - Physical size: trees already scale with distance (×0.85 near camp to ×1.9 far out), and weight grows with the cube of size (a ×1.9 tree weighs ~7×). Claude advised against making big trees disproportionately thick for now: shared forest meshes must match the full tree exactly when you start chopping, so a different crown shape would visibly pop on the first hit unless branch generation is reworked. Revisit if trees still read wrong after the card.
+- 2026-12-06 — **No log riding; moving logs knock you over (producer request).** Riding a sliding log felt like being shoved down the mountain or riding a broomstick, not fun.
+  - Logs never carry you any more (they are no longer "moving platforms"). You can stand on a still log, but one that slides out from under you faster than 2 m/s throws you off.
+  - A log (or falling tree) moving **toward you** faster than 2.5 m/s at the contact point knocks you down. Only the log's own speed counts, so walking into a resting log, or a log you're pushing, never does. Logs under 60 kg never do.
+  - Knocked down: thrown back, you fall flat (camera drops with you), you drop the rope and can't move, chop or grab for ~1.4–2.4 s (harder hits = longer), then get up, with 1 s of immunity. **No damage**, only lost time. That closes the old "damage from falling trees" question as knockdown, not death. Falling trees use the same rule (switchable with `player.knock_felling`).
+  - Claude's note: the risk is cheap-feeling knockdowns, e.g. a dragged log on a slope catching up with you. The thresholds are cvars; tune them from playtests.
 
 ## Open questions
-- Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).
