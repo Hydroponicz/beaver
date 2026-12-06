@@ -32,5 +32,8 @@ public sealed class GameState
     public HashSet<int> ClaimedSources { get; set; } = new();
     public int NextTreeId { get; set; } = 1;
 
+    /// <summary>Owned upgrade levels by upgrade id (missing = level 0). Shared by the whole team.</summary>
+    public Dictionary<string, int> Upgrades { get; set; } = new();
+
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;
 }

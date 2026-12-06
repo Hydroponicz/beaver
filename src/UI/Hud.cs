@@ -121,6 +121,7 @@ public partial class Hud : CanvasLayer
         {
             if (hasTarget) text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";
             if (dragger?.Candidate != null) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Drag";
+            if (Beaver.World.ToolShed.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Tool shed";
         }
         _prompt.Visible = text.Length > 0;
         if (_prompt.Visible)

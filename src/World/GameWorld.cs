@@ -40,6 +40,10 @@ public partial class GameWorld : Node3D
         // Log yard behind the spawn: sparse start area, the forest is in front.
         var yard = new Vector3(map.Params.YardX, 0, map.Params.YardZ);
         AddChild(new SellArea { Name = "LogYard", Position = yard with { Y = map.Height(yard.X, yard.Z) } });
+        // Tool shed beside the yard (on the spawn side, facing camp), with the shop menu it opens.
+        var shed = new Vector3(yard.X + 8f, 0, yard.Z - 2f);
+        AddChild(new ToolShed { Name = "ToolShed", Position = shed with { Y = map.Height(shed.X, shed.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
+        AddChild(new Beaver.UI.ShopMenu { Name = "ShopMenu" });
         AddChild(new Beaver.Trees.ForestView { Name = "Forest" });
         SpawnPracticeTree();
         Game.Instance.Events.Subscribe<Beaver.Sim.StateLoaded>(OnStateLoaded);

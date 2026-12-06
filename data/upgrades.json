@@ -1,0 +1,31 @@
+// Upgrade tracks sold at the tool shed. values[n] = stat multiplier at level n (values[0] = what you start with),
+// costs[n] = price to go from level n to n+1. Stats: axe_power (chop depth per hit), swing_speed, rope_pull.
+// Tune live: upgrade.set <id> <level>, give money <n>.
+{
+  "upgrades": [
+    {
+      "id": "axe_edge", "order": 0,
+      "name": "Sharper Edge",
+      "description": "Each hit bites deeper. Fewer swings per tree.",
+      "stat": "axe_power", "format": "{0:0.##}× chop depth",
+      "values": [1, 1.35, 1.8, 2.4, 3.2, 4.2],
+      "costs":  [60, 180, 450, 1100, 2600]
+    },
+    {
+      "id": "axe_handle", "order": 1,
+      "name": "Lighter Handle",
+      "description": "Faster swings and quicker recovery.",
+      "stat": "swing_speed", "format": "{0:0.##}× swing speed",
+      "values": [1, 1.12, 1.25, 1.4, 1.6],
+      "costs":  [90, 260, 700, 1800]
+    },
+    {
+      "id": "rope", "order": 2,
+      "name": "Stronger Rope",
+      "description": "Pull harder: drag heavier logs, and drag them faster.",
+      "stat": "rope_pull", "format": "{0:0.##}× pull",
+      "values": [1, 1.4, 1.9, 2.6, 3.5],
+      "costs":  [120, 350, 900, 2200]
+    }
+  ]
+}

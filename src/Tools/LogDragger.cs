@@ -45,18 +45,24 @@ public partial class LogDragger : Node
 
     // ---- weight classes (shared with the timber card)
     /// <summary>Up to this mass a log barely slows you.</summary>
-    public static double LightMass => HeavyMass.Value * 0.4;
+    /// <summary>Rope upgrade multiplier: a stronger rope pulls harder, is as much stiffer (same stretch at full pull) and makes heavy logs feel lighter.</summary>
+    public static float PullMult => Game.Instance == null ? 1f : (float)Beaver.Sim.UpgradeDb.Stat(Game.Instance.Sim.State, "rope_pull");
+    private static float PullNow => MaxForce.Value * PullMult;
+    private static float StiffnessNow => Stiffness.Value * PullMult;
+    private static float HeavyNow => HeavyMass.Value * PullMult;
+
+    public static double LightMass => HeavyNow * 0.4;
     /// <summary>Heaviest log you can drag over flat ground at a useful pace (measured: logs start to slide at ~0.45 × weight of pull).</summary>
-    public static double Capacity => MaxForce.Value / (9.81 * Math.Max(0.05, SkidFriction.Value) * CapacityMargin.Value);
+    public static double Capacity => PullNow / (9.81 * Math.Max(0.05, SkidFriction.Value) * CapacityMargin.Value);
     public static Beaver.Sim.Trees.WeightClass ClassOf(double mass) => Beaver.Sim.Trees.LogInfo.Classify(mass, LightMass, Capacity);
     /// <summary>Walking speed multiplier while dragging this mass.</summary>
-    public static float SpeedFor(double mass) => Mathf.Lerp(1f, Slowest.Value, Mathf.Clamp((float)(mass / HeavyMass.Value), 0f, 1f));
+    public static float SpeedFor(double mass) => Mathf.Lerp(1f, Slowest.Value, Mathf.Clamp((float)(mass / HeavyNow), 0f, 1f));
     /// <summary>The log won't budge even at full pull (too heavy for here, or snagged).</summary>
     public bool Stuck => IsDragging && _stuckTimer >= StuckTime.Value;
     private float _stuckTimer;
     private PhysicsMaterial? _savedMaterial;
     /// <summary>Stretch (m past the rope length) at which the pull is at its strongest.</summary>
-    private float FullPullStretch => Mathf.Min(MaxForce.Value / Mathf.Max(1f, Stiffness.Value), Break.Value * 0.75f);
+    private float FullPullStretch => Mathf.Min(PullNow / Mathf.Max(1f, StiffnessNow), Break.Value * 0.75f);
     /// <summary>Where the rope is tied, in the log's local frame.</summary>
     private Vector3 _grabLocal;
 
@@ -101,7 +107,8 @@ public partial class LogDragger : Node
             else DrawRope();
             return;
         }
-        Candidate = blocked || _player.Noclip ? null : FindCandidate(out _grabLocal);
+        // At the tool shed, Interact opens the shop instead of grabbing a log.
+        Candidate = blocked || _player.Noclip || Beaver.World.ToolShed.Instance?.PlayerInRange == true ? null : FindCandidate(out _grabLocal);
         if (Candidate != null && Godot.Input.IsActionJustPressed(Actions.Interact)) Grab(Candidate, _grabLocal);
     }
 
@@ -196,7 +203,7 @@ public partial class LogDragger : Node
         Vector3 com = log.ToGlobal(log.CenterOfMass);
         Vector3 grabVel = log.LinearVelocity + log.AngularVelocity.Cross(grab - com);
         float separating = (_player.Velocity - grabVel).Dot(dir); // > 0: hand moving away from the tie point
-        float pull = Mathf.Clamp(stretch * Stiffness.Value + separating * Damping.Value, 0f, MaxForce.Value); // a rope can't push
+        float pull = Mathf.Clamp(stretch * StiffnessNow + separating * Damping.Value * PullMult, 0f, PullNow); // a rope can't push
         log.Sleeping = false;
         log.ApplyForce(dir * pull, grab - log.GlobalPosition);
     }

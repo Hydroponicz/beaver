@@ -139,7 +139,11 @@ public partial class Hints : Control
         Show("drag");
     }
 
-    private void OnSold(LogSold e) => Complete("sold");
+    private void OnSold(LogSold e)
+    {
+        Complete("sold");
+        Show("shop");
+    }
 
     private void OnBranchCut(BranchCut e) { if (e.PlayerId == Simulation.LocalPlayerId) Complete("branch_cut"); }
 

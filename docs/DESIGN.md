@@ -163,6 +163,16 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Limbing leaves** fell like low gravity. Now a leafy burst like the crown impact: up and out fast, slowed by air drag, then down at near-real gravity.
   - **Knockdown was too easy and too long** (producer: "my fault" for asking +3 s). Tuned: a 400 kg log must come at 4 m/s (was 2.5); heavy logs still count more, but capped at ×1.6 (a 1 t+ log at 2.5 m/s); the log on your own rope needs 1.5× more; a log sliding out from under you at 3 m/s (was 2); down 2 s (+ up to 1 s for hard hits; was 4.4 + 1.5); 2 s immunity after getting up. Throw and tumble unchanged.
 - 2026-12-06 — Still knocked down too often while hauling (producer). The log on your rope never knocks you down now, nor for 1.5 s after you let go of it (`player.knock_rope_safe`, `player.knock_rope_grace`). Other logs and falling trees still do.
+- 2026-12-06 — **M2 part 3: upgrades (built).** Producer approved the build so far (merged to main) and asked to continue.
+  - A **tool shed** beside the log yard (on the camp side). Walk up, press Interact, and the shop opens. The first sale shows a hint pointing to it.
+  - Three tracks in `data/upgrades.json` (data-driven; values and prices are first guesses to tune):
+    - **Sharper Edge**: chop depth ×1.35 → ×4.2 over 5 levels, $60 → $2,600.
+    - **Lighter Handle**: swing speed ×1.12 → ×1.6 over 4 levels, $90 → $1,800.
+    - **Stronger Rope**: pull ×1.4 → ×3.5 over 4 levels, $120 → $2,200. Drag capacity goes from ~1.5 t to ~5.3 t. Heavy logs also slow you down less, and the timber card's weight classes follow automatically.
+  - Pacing target: the first tree (~$30–60) buys the first edge level; a full set costs ~$10k, the far end of the 15-minute M2 check and beyond.
+  - Rules live in the sim (`BuyUpgradeCommand`, levels in `GameState.Upgrades`, unit-tested). Upgrades are shared by the whole team, like the wallet (co-op).
+  - The shop is the first real menu: controller-first focus navigation, accept buys, cancel/Interact closes, button prompts follow the device, the mouse works too.
+  - Claude's note: the rope is the most interesting track (it opens the big mountain trees without bucking). Axe levels mostly cut time per tree. M3's chainsaw will make the edge track feel small, which is fine as long as it stays useful for limbing.
 
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
