@@ -114,13 +114,15 @@ public partial class Hud : CanvasLayer
         var dragger = PlayerController.Local?.Dragger;
         string text = "";
         if (!blocked && dragger?.IsDragging == true)
-            text = dragger.Stuck
-                ? $"It won't budge: too heavy or snagged. Pull from another angle or buck it shorter    [{InputPrompts.For(Actions.Interact)}] Let go"
-                : $"[{InputPrompts.For(Actions.Interact)}] Let go";
+        {
+            text = dragger.Stuck ? "It won't budge: too heavy or snagged. Pull from another angle or buck it shorter    " : "";
+            text += dragger.PromptText();
+        }
         else if (!blocked)
         {
             if (hasTarget) text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";
-            if (dragger?.Candidate != null) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Drag";
+            string rope = dragger?.PromptText() ?? "";
+            if (rope.Length > 0) text += (text.Length > 0 ? "    " : "") + rope;
             if (Beaver.World.ToolShed.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Tool shed";
         }
         _prompt.Visible = text.Length > 0;

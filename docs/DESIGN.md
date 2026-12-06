@@ -173,6 +173,11 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Rules live in the sim (`BuyUpgradeCommand`, levels in `GameState.Upgrades`, unit-tested). Upgrades are shared by the whole team, like the wallet (co-op).
   - The shop is the first real menu: controller-first focus navigation, accept buys, cancel/Interact closes, button prompts follow the device, the mouse works too.
   - Claude's note: the rope is the most interesting track (it opens the big mountain trees without bucking). Axe levels mostly cut time per tree. M3's chainsaw will make the edge track feel small, which is fine as long as it stays useful for limbing.
+- 2026-12-06 — **Extra Ropes upgrade (built).** Producer asked for a track that lets you rope several logs at once (5 at max), starting at $30.
+  - **Extra Ropes**: 2 → 5 ropes over 4 levels, $30 / $140 / $450 / $1,300. The cheap first level is deliberate: it is a clear "new trick" right after the first sale.
+  - **Decision (Claude's pushback, agreed by default): ropes share your pull.** If every rope pulled at full strength, five ropes would be five times your strength and Stronger Rope would be pointless. Shared pull keeps both tracks meaningful: Extra Ropes is for hauling *several lighter logs* (bucked pieces, small trees) in one trip; Stronger Rope is for *heavier* loads. Walking speed slows with the total weight. `drag.shared_pull 0` gives every rope full strength, if playtesting says shared feels bad.
+  - Controls stay on one button: Interact on a free log ties another rope (while you have one spare), Interact on a roped log unties just that one, Interact anywhere else (or Primary) lets go of all. A first-time hint explains it when the second rope is tied.
+  - Every roped log is knockdown-safe (`player.knock_rope_safe`), with the same grace after letting go.
 
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
