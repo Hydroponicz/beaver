@@ -155,18 +155,25 @@ public partial class LogDragger : Node
         UpdateCameraFraming();
     }
 
-    /// <summary>Tell the camera which points to keep in view: both ends and the middle of every roped log.</summary>
+    private static readonly CVar<float> FrameLength =
+        new CVar<float>("cam.drag_frame_length", 5f, "Only this much of each roped log (m, from the end nearest you) is kept in view, so long trees don't pull the camera far back").WithRange(0.5f, 40f);
+
+    /// <summary>Tell the camera which points to keep in view: the near part of every roped log (not all of a long tree).</summary>
     private void UpdateCameraFraming()
     {
         var points = _player.Rig.FramePoints;
         points.Clear();
+        var me = _player.GlobalPosition;
         foreach (var rope in _ropes)
         {
             if (!IsInstanceValid(rope.Log)) continue;
             var (a, b) = rope.Log.AxisWorld();
+            if (b.DistanceSquaredTo(me) < a.DistanceSquaredTo(me)) (a, b) = (b, a); // a = the end nearest you
+            float length = a.DistanceTo(b);
+            var far = length > FrameLength.Value ? a + (b - a) * (FrameLength.Value / length) : b;
             points.Add(a + Vector3.Up * 0.4f);
-            points.Add(b + Vector3.Up * 0.4f);
-            points.Add((a + b) * 0.5f + Vector3.Up * 0.4f);
+            points.Add(far + Vector3.Up * 0.4f);
+            points.Add((a + far) * 0.5f + Vector3.Up * 0.4f);
         }
         if (points.Count > 0) points.Add(_player.GlobalPosition + Vector3.Up * 1.8f);
     }

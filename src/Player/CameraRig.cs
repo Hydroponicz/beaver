@@ -39,15 +39,15 @@ public partial class CameraRig : Node3D
     private static readonly CVar<bool> DragFrame =
         new("cam.drag_frame", true, "Pull the camera back while dragging so every roped log stays in view", CVarFlags.Archive);
     private static readonly CVar<float> DragMax =
-        new CVar<float>("cam.drag_max", 16f, "Most the camera pulls back while dragging (m)").WithRange(0f, 60f);
+        new CVar<float>("cam.drag_max", 7f, "Most the camera pulls back while dragging (m)").WithRange(0f, 60f);
     private static readonly CVar<float> DragTilt =
-        new CVar<float>("cam.drag_tilt", 14f, "Extra downward tilt (degrees) at full pull-back, so logs behind you show").WithRange(0f, 45f);
+        new CVar<float>("cam.drag_tilt", 10f, "Extra downward tilt (degrees) at full pull-back, so logs behind you show").WithRange(0f, 45f);
     private static readonly CVar<float> DragRaise =
         new CVar<float>("cam.drag_raise", 0.3f, "Camera pivot rises this much per m of pull-back").WithRange(0f, 2f);
     private static readonly CVar<float> DragSpeed =
         new CVar<float>("cam.drag_speed", 2.5f, "How quickly the camera pulls back and returns").WithRange(0.1f, 20f);
     private static readonly CVar<float> DragMargin =
-        new CVar<float>("cam.drag_margin", 0.85f, "Keep framed points within this share of the screen (1 = edge)").WithRange(0.3f, 1f);
+        new CVar<float>("cam.drag_margin", 0.9f, "Keep framed points within this share of the screen (1 = edge)").WithRange(0.3f, 1f);
 
     public static readonly CVar<float> ShakeStrength =
         new CVar<float>("cam.shake", 1f, "Screen shake strength (0 = off, accessibility)", CVarFlags.Archive).WithRange(0f, 2f);
