@@ -19,6 +19,16 @@ public partial class Hud : CanvasLayer
     private double _moneyShown;
     private Tween? _moneyTween;
 
+    // Last change to the balance, shown left of it ("+$29.91"), so a sale you didn't watch still registers.
+    private static readonly Beaver.Debugging.CVar<bool> MoneyDelta = new("ui.money_delta", true, "Show the last change (+$/−$) next to your balance", Beaver.Debugging.CVarFlags.Archive);
+    private static readonly Beaver.Debugging.CVar<float> MoneyDeltaTime = new Beaver.Debugging.CVar<float>("ui.money_delta_time", 4f, "Seconds the balance change stays before fading (changes in that time add up)").WithRange(0.5f, 60f);
+    private Label _moneyDelta = null!;
+    private double _deltaSum, _deltaAge = 999;
+    private int _deltaCount;
+    private string _deltaKind = "";
+    private Tween? _deltaTween;
+    private ulong _deltaLastMs;
+
     public override void _EnterTree() => Instance = this;
     public override void _ExitTree()
     {
@@ -64,6 +74,9 @@ public partial class Hud : CanvasLayer
         _money.Position = new Vector2(-24, 18);
         _money.AddThemeColorOverride("font_color", new Color("F2D16B"));
         root.AddChild(_money);
+        _moneyDelta = MakeLabel(24);
+        _moneyDelta.Modulate = new Color(1, 1, 1, 0);
+        root.AddChild(_moneyDelta);
         _moneyShown = Game.Instance.Sim.State.Money;
         Game.Instance.Events.Subscribe<MoneyChanged>(OnMoneyChanged);
 
@@ -87,6 +100,7 @@ public partial class Hud : CanvasLayer
 
     private void OnMoneyChanged(MoneyChanged e)
     {
+        ShowMoneyDelta(e);
         if (e.Current <= e.Previous) return;
         _money.PivotOffset = new Vector2(_money.Size.X, _money.Size.Y * 0.5f);
         _moneyTween?.Kill();
@@ -95,8 +109,54 @@ public partial class Hud : CanvasLayer
         _moneyTween.TweenProperty(_money, "scale", Vector2.One, 0.35f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     }
 
+    private void ShowMoneyDelta(MoneyChanged e)
+    {
+        double amount = e.Current - e.Previous;
+        if (!MoneyDelta.Value || System.Math.Abs(amount) < 0.005) return;
+        string kind = e.Reason == "sell_log" ? "sold" : e.Reason.StartsWith("challenge:") ? "reward" : e.Reason.StartsWith("upgrade:") ? "spent" : "other";
+        bool fading = _deltaAge > MoneyDeltaTime.Value;
+        if (fading || kind != _deltaKind || System.Math.Sign(amount) != System.Math.Sign(_deltaSum)) { _deltaSum = 0; _deltaCount = 0; }
+        _deltaSum += amount;
+        _deltaCount++;
+        _deltaKind = kind;
+        _deltaAge = 0;
+        string text = (_deltaSum >= 0 ? "+" : "−") + NumberFormat.Money(System.Math.Abs(_deltaSum));
+        if (kind == "sold" && _deltaCount > 1) text += $"  ({_deltaCount} logs)";
+        _moneyDelta.Text = text;
+        _moneyDelta.AddThemeColorOverride("font_color", _deltaSum >= 0 ? new Color("9BD46A") : new Color("F0604D"));
+        _moneyDelta.ResetSize();
+        _moneyDelta.PivotOffset = new Vector2(_moneyDelta.Size.X, _moneyDelta.Size.Y * 0.5f);
+        _deltaTween?.Kill();
+        _deltaTween = CreateTween();
+        _moneyDelta.Scale = Vector2.One * 1.25f;
+        _deltaTween.TweenProperty(_moneyDelta, "scale", Vector2.One, 0.3f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    }
+
+    [Beaver.Debugging.ConCommand("ui.money_delta_now", "What the balance change next to your money shows right now")]
+    private static string MoneyDeltaNow()
+    {
+        var h = Instance;
+        if (h == null) return "No HUD.";
+        return $"'{h._moneyDelta.Text}' visible {h._moneyDelta.Modulate.A:0.00}, age {h._deltaAge:0.0} s of {MoneyDeltaTime.Value:0.#} s, kind {h._deltaKind}";
+    }
+
+    private void UpdateMoneyDelta()
+    {
+        // Real time (capped per frame), so slow motion or hit-stop can't keep it up.
+        ulong now = Time.GetTicksMsec();
+        if (_deltaLastMs != 0) _deltaAge += System.Math.Min((now - _deltaLastMs) / 1000.0, 0.25);
+        _deltaLastMs = now;
+        float fade = Mathf.Clamp((float)(_deltaAge - MoneyDeltaTime.Value) / 0.8f, 0f, 1f);
+        _moneyDelta.Modulate = new Color(1, 1, 1, 1f - fade);
+        if (fade >= 1f) return;
+        // Just left of the balance, vertically centered on it.
+        var money = _money.GetGlobalRect();
+        _moneyDelta.Position = new Vector2(money.Position.X - _moneyDelta.Size.X - 14f, money.Position.Y + (money.Size.Y - _moneyDelta.Size.Y) * 0.5f);
+    }
+
     public override void _Process(double delta)
     {
+        UpdateMoneyDelta();
         double money = Game.Instance.Sim.State.Money;
         // Count-up: close most of the gap quickly, then snap.
         _moneyShown = System.Math.Abs(money - _moneyShown) < 0.01 ? money : _moneyShown + (money - _moneyShown) * (1 - System.Math.Exp(-8 * delta));

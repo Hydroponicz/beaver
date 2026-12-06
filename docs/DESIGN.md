@@ -194,6 +194,8 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Skill tree, Claude's recommendation: build it right after the chainsaw (early M3 → end of M3), not now.** Skills need something to change: with only the axe and rope, most skills would be more of the same stat as the upgrades. With the chainsaw there are real choices (axe vs saw, felling precision, hauling, money). Levels earned before then still count: each level will give a skill point when the tree arrives. Note for later: keep skills about *how* you play (aim assist on the notch, faster limbing streaks, rope tricks) more than raw +% that overlap the shop.
   - **Drag camera:** while you drag, the third-person camera pulls back, rises and tilts down just enough that every roped log (both ends and the middle) fits on screen, then eases back when you let go. It solves the smallest pull-back each frame (up to 16 m, `cam.drag_*`). Logs in front of you need none; logs trailing behind need the most.
 
+- 2026-12-06 — **Balance change next to the money.** Producer: a sale should also show at the balance, in case you miss the floating number. The last change shows left of the balance (green +$ for sales and rewards, red −$ for spending), adds up while changes keep coming ("+$85.20 (3 logs)"), and fades after 4 s of real time.
+
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
