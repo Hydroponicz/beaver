@@ -228,7 +228,26 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 
 - 2026-12-06 — **Hold Interact to let go of every rope.** Producer: tapping E let go by accident. Letting go of all ropes now needs Interact held for 0.5 s (`drag.release_hold`); the prompt shows "Hold [E] to let go" with a fill bar. A tap on a roped log still unties just that one. The primary button no longer lets go while dragging (another accidental drop).
 
+- 2026-12-06 — **Skill tree (built).** Producer: "work on the skill tree next".
+  - **Points come from levels:** one point per level after the first, counted from total XP, so levels earned before the tree existed count. The level-up notice says "New skill point", and the HUD level line shows unspent points with the key to open the tree.
+  - **Opening it:** K, D-pad up, or "Skills" in the pause menu.
+  - **4 branches, 14 skills,** each changing *how* you play rather than repeating the shop's +%:
+
+    | Branch | Skills |
+    |---|---|
+    | Felling | Clean Strokes (notch hits bite deeper), Steady Aim (stronger aim assist for axe and saw), Feller's Eye (+15 XP per directed fell), Back Cut Master |
+    | Chainsaw (needs the saw) | Long Bar (wider limbing reach), Rip Through (faster limbing), Bucking Pro (faster cuts) |
+    | Hauling | Strong Back, Sure Footing (harder to knock over), Light Feet (sprint with more load), Extra Coil (+1 rope) |
+    | Trade | Foreman's Favourite (bigger order bonuses), Haggler (+10% log price), Third Hand (+1 order at once) |
+
+  - **Structure:** branch skills unlock top to bottom. The last skill of each branch costs 2 points.
+  - **Reset:** costs $100 (asks twice) and gives every point back, so trying a build isn't a trap.
+  - **Co-op:** skills are team-wide like upgrades for now. Per-player skills are an open question for co-op.
+  - **Data:** `data/skills.json` (`effects` multiply or add to named stats); `LearnSkillCommand` / `ResetSkillsCommand` in the sim.
+  - **Claude's note:** at 1 point per level a player has ~3–5 points by the chainsaw. If choices feel too slow, raise `pointsPerLevel` or lower the XP curve rather than making skills cheaper.
+
 ## Open questions
+- Skills per player or per team in co-op (team-wide for now, like upgrades).
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)
 - Prestige/reset loop (idea: rewilding/replanting the land unlocks better species).

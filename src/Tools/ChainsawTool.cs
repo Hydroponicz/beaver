@@ -39,7 +39,8 @@ public partial class ChainsawTool : Node3D, IChopTool
     private static readonly CVar<float> AssistPad = new CVar<float>("saw.assist_pad", 0.4f, "Aim assist radius with gamepad (m)", CVarFlags.Archive).WithRange(0f, 1.5f);
 
     /// <summary>Cut speed multiplier from upgrades (Sharper Chain).</summary>
-    public static float SpeedNow => Game.Instance == null ? 1f : (float)UpgradeDb.Stat(Game.Instance.Sim.State, "saw_speed");
+    public static float SpeedNow => Game.Instance == null ? 1f : (float)UpgradeDb.Stat(Game.Instance.Sim.State, "saw_speed") * Skill("saw_speed");
+    private static float Skill(string stat) => Game.Instance == null ? 1f : (float)SkillDb.Mult(Game.Instance.Sim.State, stat);
 
     public enum Mode { Idle, Revving, Cutting, Limbing }
 
@@ -196,7 +197,7 @@ public partial class ChainsawTool : Node3D, IChopTool
     private void UpdateTarget(bool blocked)
     {
         var cam = _player.Rig.Camera;
-        float assist = InputDevices.Instance.Kind == InputDeviceKind.Gamepad ? AssistPad.Value : AssistMouse.Value;
+        float assist = (InputDevices.Instance.Kind == InputDeviceKind.Gamepad ? AssistPad.Value : AssistMouse.Value) * Skill("aim_assist");
         Target = blocked ? null : ChopTargeting.Find(cam, _player.Chest, Reach.Value, assist, _player.GetRid());
         if (Target is { IsBranch: false } t)
         {
@@ -244,7 +245,7 @@ public partial class ChainsawTool : Node3D, IChopTool
     {
         _limbTimer -= dt;
         if (_limbTimer > 0) return;
-        _limbTimer = LimbInterval.Value;
+        _limbTimer = LimbInterval.Value / Mathf.Max(0.1f, Skill("saw_limb_speed"));
         (int Tree, int Branch, Vector3 At)? cut = Target is { IsBranch: true } t ? (t.TreeId, t.Branch, t.Point) : NextBranch;
         if (cut is not { } c) return;
         Game.Instance.Sim.Execute(new LimbCommand(c.Tree, c.Branch));
@@ -265,7 +266,7 @@ public partial class ChainsawTool : Node3D, IChopTool
         var forward = -_player.Rig.Camera.GlobalBasis.Z;
         forward.Y = 0;
         forward = forward.LengthSquared() > 1e-4f ? forward.Normalized() : Vector3.Forward;
-        float radius = LimbRadius.Value, best = float.MaxValue;
+        float radius = LimbRadius.Value * Skill("saw_limb_reach"), best = float.MaxValue;
         (int, int, Vector3)? found = null;
         foreach (var piece in trees.Pieces)
         {

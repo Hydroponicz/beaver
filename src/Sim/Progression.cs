@@ -138,7 +138,11 @@ public static class Progression
         var state = ctx.State;
         Activate(state); // challenges active before this event start counting from here
         state.Stats[stat] = state.GetStat(stat) + amount;
-        if (evt is TreeFelled { Directed: true }) state.Stats[Stats.DirectedFells] = state.GetStat(Stats.DirectedFells) + 1;
+        if (evt is TreeFelled { Directed: true })
+        {
+            state.Stats[Stats.DirectedFells] = state.GetStat(Stats.DirectedFells) + 1;
+            AddXp(ctx, SkillDb.Add(state, "directed_xp"), "skill:directed_fell"); // Feller's Eye
+        }
         if (evt is LogSold sold) state.Stats[Stats.MoneyEarned] = state.GetStat(Stats.MoneyEarned) + sold.Value;
         CheckCompleted(ctx);
         Activate(state); // newly unlocked challenges count from after this event

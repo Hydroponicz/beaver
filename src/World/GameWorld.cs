@@ -48,6 +48,7 @@ public partial class GameWorld : Node3D
         AddChild(new ForemansOffice { Name = "ForemansOffice", Position = office with { Y = map.Height(office.X, office.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
         AddChild(new Beaver.UI.ShopMenu { Name = "ShopMenu" });
         AddChild(new Beaver.UI.OrderBoard { Name = "OrderBoard" });
+        AddChild(new Beaver.UI.SkillTree { Name = "SkillTree" });
         AddChild(new Beaver.UI.PauseMenu { Name = "PauseMenu" });
         AddChild(new Beaver.UI.Toasts { Name = "Toasts" });
         AddChild(new Beaver.UI.UpgradeAlerts { Name = "UpgradeAlerts" });

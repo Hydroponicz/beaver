@@ -120,8 +120,9 @@ public partial class OrderBoard : CanvasLayer
 
         var state = Game.Instance.Sim.State;
         var taken = Orders.Taken(state).OrderBy(o => o.Id).ToList();
-        bool full = taken.Count >= OrderDb.MaxTaken;
-        _takenTitle.Text = $"Your orders ({taken.Count}/{OrderDb.MaxTaken})";
+        int maxTaken = Orders.MaxTaken(state);
+        bool full = taken.Count >= maxTaken;
+        _takenTitle.Text = $"Your orders ({taken.Count}/{maxTaken})";
         if (taken.Count == 0) _taken.AddChild(UiStyle.Label("None yet: take one from the board below.", 17, Dim));
         foreach (var o in taken)
         {
@@ -165,7 +166,7 @@ public partial class OrderBoard : CanvasLayer
         var what = UiStyle.Label(Capitalize(o.Describe()), 17, new Color(1, 1, 1, 0.85f));
         what.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         info.AddChild(what);
-        string reward = $"+{NumberFormat.Money(o.Bonus)} bonus   +{o.Xp:0} XP";
+        string reward = $"+{NumberFormat.Money(Orders.BonusFor(Game.Instance.Sim.State, o))} bonus   +{o.Xp:0} XP";
         info.AddChild(UiStyle.Label(progress.Length > 0 ? $"{progress}      {reward}" : reward, 17, Good));
         line.AddChild(info);
         button.CustomMinimumSize = new Vector2(170, 54);
@@ -306,7 +307,7 @@ public partial class OrderBoard : CanvasLayer
         var state = Game.Instance.Sim.State;
         if (state.Orders.Count == 0) return "No orders yet (orders.open or orders.reroll fills the board).";
         return string.Join("\n", state.Orders.OrderBy(o => !o.Taken).ThenBy(o => o.Id).Select(o =>
-            $"  #{o.Id,-3} {(o.Taken ? $"TAKEN {o.Delivered}/{o.Count}" : "offer"),-11} {o.Client,-16} {o.Describe()}  +{NumberFormat.Money(o.Bonus)} +{o.Xp:0} XP  [{o.Template}]"));
+            $"  #{o.Id,-3} {(o.Taken ? $"TAKEN {o.Delivered}/{o.Count}" : "offer"),-11} {o.Client,-16} {o.Describe()}  +{NumberFormat.Money(Orders.BonusFor(state, o))} +{o.Xp:0} XP  [{o.Template}]"));
     }
 
     [ConCommand("orders.take", "Take an order: orders.take <id> (see orders.list)")]

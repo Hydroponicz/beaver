@@ -78,17 +78,19 @@ public partial class LogDragger : Node
     /// <summary>Rope upgrade multiplier: a stronger rope pulls harder, is as much stiffer (same stretch at full pull) and makes heavy logs feel lighter.</summary>
     public static float PullMult => (float)Stat("rope_pull");
     /// <summary>How many ropes you own (Extra Ropes upgrade).</summary>
-    public static int MaxRopes => Math.Max(1, (int)Math.Round(Stat("rope_count")) + ExtraRopes.Value);
+    public static int MaxRopes => Math.Max(1, (int)Math.Round(Stat("rope_count")) + ExtraRopes.Value
+        + (Game.Instance == null ? 0 : (int)Math.Round(Beaver.Sim.SkillDb.Add(Game.Instance.Sim.State, "rope_count"))));
     private static float PullNow => MaxForce.Value * PullMult;
     private static float StiffnessNow => Stiffness.Value * PullMult;
-    private static float HeavyNow => HeavyMass.Value * PullMult;
+    private static float HeavyNow => HeavyMass.Value * PullMult * Skill("drag_heavy");
+    private static float Skill(string stat) => Game.Instance == null ? 1f : (float)Beaver.Sim.SkillDb.Mult(Game.Instance.Sim.State, stat);
     /// <summary>Up to this mass a load barely slows you (speed stays above drag.light_speed) and you can still sprint.</summary>
     public static double LightMass
     {
         get
         {
             float slowest = Mathf.Min(Slowest.Value, LightSpeed.Value - 0.01f);
-            return HeavyNow * Math.Pow((1 - LightSpeed.Value) / (1 - slowest), 1.0 / SlowCurve.Value);
+            return HeavyNow * Math.Pow((1 - LightSpeed.Value) / (1 - slowest), 1.0 / SlowCurve.Value) * Skill("drag_light");
         }
     }
     /// <summary>Heaviest load you can drag over flat ground at a useful pace (measured: logs start to slide at ~0.45 × weight of pull). Shared by all ropes.</summary>

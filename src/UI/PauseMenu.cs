@@ -9,7 +9,7 @@ using Godot;
 namespace Beaver.UI;
 
 /// <summary>
-/// Pause menu (Esc / Start): Resume, Settings, Save, New world, Save &amp; quit.
+/// Pause menu (Esc / Start): Resume, Skills, Settings, Save, New world, Save &amp; quit.
 /// Pauses the scene tree and the simulation while open (single player; in co-op it will only
 /// open the menu). Controller-first: focus starts on Resume, cancel goes back a page, Pause closes.
 /// Settings rows are bound to console variables by name, so they always show the live values.
@@ -61,6 +61,7 @@ public partial class PauseMenu : CanvasLayer
         _main.AddChild(_savedInfo);
         _main.AddChild(new HSeparator());
         _resume = MenuButton(_main, "Resume", Close);
+        MenuButton(_main, "Skills", () => { Close(); SkillTree.Open(); });
         MenuButton(_main, "Settings", () => Show(_settings, _settingsBack));
         MenuButton(_main, "Save now", () =>
         {

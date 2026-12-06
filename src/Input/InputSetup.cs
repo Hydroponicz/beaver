@@ -37,6 +37,7 @@ public static class InputSetup
         Add(Actions.ToggleView, Key(Godot.Key.V), Button(JoyButton.RightStick));
         Add(Actions.SwitchTool, Key(Godot.Key.Q), Mouse(MouseButton.WheelUp), Mouse(MouseButton.WheelDown), Button(JoyButton.Y));
         Add(Actions.Pause, Key(Godot.Key.Escape), Button(JoyButton.Start));
+        Add(Actions.Skills, Key(Godot.Key.K), Button(JoyButton.DpadUp));
 
         // Console: backtick or F1. Gamepad: hold Back/Select/Create + press Start/Options (handled in the console UI).
         Add(Actions.ConsoleToggle, Key(Godot.Key.Quoteleft), Key(Godot.Key.F1));

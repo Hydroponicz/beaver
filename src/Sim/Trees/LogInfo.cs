@@ -22,11 +22,12 @@ public readonly record struct LogInfo(
     /// <summary>Volume (m³) × wood density (kg/m³). Matches the physics mass of the log.</summary>
     public static double MassOf(TreeData tree, TrunkSpan span) => LogPricing.Volume(tree, span) * tree.SpeciesDef.Density;
 
-    public static LogInfo For(TreeData tree, TrunkSpan span)
+    /// <param name="priceBonus">Extra price multiplier (skills: Haggler).</param>
+    public static LogInfo For(TreeData tree, TrunkSpan span, double priceBonus = 1)
     {
         var grid = tree.GridOrPristine();
         double volume = LogPricing.Volume(tree, span);
-        double limbed = volume * tree.SpeciesDef.PricePerM3 * LogPricing.PriceMultiplier.Value;
+        double limbed = volume * tree.SpeciesDef.PricePerM3 * LogPricing.PriceMultiplier.Value * priceBonus;
         bool standing = tree.State == TreeState.Standing;
         // A standing tree is judged by what it yields once limbed. A log by its state now.
         bool isLimbed = !standing && tree.IsLimbed(span);

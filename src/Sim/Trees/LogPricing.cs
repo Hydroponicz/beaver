@@ -23,9 +23,10 @@ public static class LogPricing
         return Math.PI * (y1 - y0) / 3.0 * (r0 * r0 + r0 * r1 + r1 * r1);
     }
 
-    public static double Value(TreeData tree, TrunkSpan span)
+    /// <param name="bonus">Extra multiplier (skills: Haggler).</param>
+    public static double Value(TreeData tree, TrunkSpan span, double bonus = 1)
     {
-        double value = Volume(tree, span) * tree.SpeciesDef.PricePerM3 * PriceMultiplier.Value;
+        double value = Volume(tree, span) * tree.SpeciesDef.PricePerM3 * PriceMultiplier.Value * bonus;
         if (!tree.IsLimbed(span)) value *= UnlimbedMultiplier.Value;
         return Math.Round(value, 2);
     }

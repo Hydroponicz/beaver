@@ -176,7 +176,7 @@ public partial class LogInfoCard : Control
 
     private void Fill(TreeData tree, TrunkSpan span, bool dragging)
     {
-        var info = LogInfo.For(tree, span);
+        var info = LogInfo.For(tree, span, SkillDb.Mult(Game.Instance.Sim.State, "log_price"));
         var cls = LogDragger.ClassOf(info.Mass);
         string species = Capitalize(string.IsNullOrEmpty(tree.SpeciesDef.Name) ? tree.Species : tree.SpeciesDef.Name);
         _title.Text = info.Standing ? $"{species} tree" : dragging ? $"{species} log (in tow)" : $"{species} log";

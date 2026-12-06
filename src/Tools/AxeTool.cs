@@ -27,6 +27,7 @@ public partial class AxeTool : Node3D, IChopTool
     public static float PowerNow => Power.Value * Stat("axe_power");
     /// <summary>Swing speed multiplier from upgrades (divides windup, strike and recovery).</summary>
     public static float SwingSpeed => Mathf.Max(0.1f, Stat("swing_speed"));
+    private static float Skill(string stat) => Game.Instance == null ? 1f : (float)Beaver.Sim.SkillDb.Mult(Game.Instance.Sim.State, stat);
     private static float Stat(string id) => Game.Instance == null ? 1f : (float)Beaver.Sim.UpgradeDb.Stat(Game.Instance.Sim.State, id);
 
     private static readonly CVar<bool> HoldToSwing = new("axe.hold_to_swing", false, "Keep swinging while the button is held (off: one press = one swing)");
@@ -190,7 +191,7 @@ public partial class AxeTool : Node3D, IChopTool
     private void UpdateTarget()
     {
         var cam = _player.Rig.Camera;
-        float assist = InputDevices.Instance.Kind == InputDeviceKind.Gamepad ? AssistPad.Value : AssistMouse.Value;
+        float assist = (InputDevices.Instance.Kind == InputDeviceKind.Gamepad ? AssistPad.Value : AssistMouse.Value) * Skill("aim_assist");
         Target = Game.Instance.GameplayInputBlocked ? null : ChopTargeting.Find(cam, _player.Chest, Reach.Value, assist, _player.GetRid());
         if (Target is { } t)
         {

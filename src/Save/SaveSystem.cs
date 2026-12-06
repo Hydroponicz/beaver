@@ -88,6 +88,7 @@ public sealed partial class SaveSystem
         file.State.Stats ??= new Dictionary<string, double>();
         file.State.Challenges ??= new Dictionary<string, ChallengeProgress>();
         file.State.Orders ??= new List<Order>();
+        file.State.Skills ??= new HashSet<string>();
         file.FormatVersion = CurrentFormatVersion;
     }
 

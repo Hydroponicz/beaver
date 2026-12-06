@@ -240,9 +240,22 @@ public static class Orders
         ctx.Emit(new OrderProgress(order.Id, order.Delivered, order.Count));
         if (order.Left > 0) return;
 
+        Complete(ctx, order);
+    }
+
+    /// <summary>The bonus an order pays with your skills (Foreman's Favourite).</summary>
+    public static double BonusFor(GameState state, Order o) => Math.Round(o.Bonus * SkillDb.Mult(state, "order_bonus"));
+
+    /// <summary>How many orders you can work on at once (Third Hand adds one).</summary>
+    public static int MaxTaken(GameState state) => Math.Max(1, OrderDb.MaxTaken + (int)Math.Round(SkillDb.Add(state, "max_orders")));
+
+    /// <summary>Pays an order out (bonus + XP), takes it off the board and puts a new offer up.</summary>
+    public static void Complete(SimContext ctx, Order order)
+    {
+        double bonus = BonusFor(ctx.State, order);
         ctx.State.Orders.Remove(order);
-        ctx.Emit(new OrderCompleted(order.Id, order.Client, order.Bonus, order.Xp));
-        if (order.Bonus > 0) Economy.AddMoney(ctx, order.Bonus, $"order:{order.Template}");
+        ctx.Emit(new OrderCompleted(order.Id, order.Client, bonus, order.Xp));
+        if (bonus > 0) Economy.AddMoney(ctx, bonus, $"order:{order.Template}");
         Progression.AddXp(ctx, order.Xp, $"order:{order.Template}");
         Refill(ctx);
     }
@@ -262,7 +275,8 @@ public sealed record TakeOrderCommand(int OrderId) : ISimCommand
         var state = ctx.State;
         var order = state.Orders.Find(o => o.Id == OrderId);
         if (order == null || order.Taken) { ctx.Emit(new OrderRefused("that order is gone")); return; }
-        if (Orders.Taken(state).Count() >= OrderDb.MaxTaken) { ctx.Emit(new OrderRefused($"you can only work on {OrderDb.MaxTaken} orders at once")); return; }
+        int max = Orders.MaxTaken(state);
+        if (Orders.Taken(state).Count() >= max) { ctx.Emit(new OrderRefused($"you can only work on {max} orders at once")); return; }
         order.Taken = true;
         ctx.Emit(new OrderTaken(order.Id, ctx.PlayerId));
         Orders.Refill(ctx);
@@ -302,10 +316,6 @@ public sealed record CompleteOrderCommand(int OrderId = -1) : ISimCommand
     {
         var order = OrderId < 0 ? Orders.Taken(ctx.State).OrderBy(o => o.Id).FirstOrDefault() : ctx.State.Orders.Find(o => o.Id == OrderId);
         if (order == null) return;
-        ctx.State.Orders.Remove(order);
-        ctx.Emit(new OrderCompleted(order.Id, order.Client, order.Bonus, order.Xp));
-        if (order.Bonus > 0) Economy.AddMoney(ctx, order.Bonus, $"order:{order.Template}");
-        Progression.AddXp(ctx, order.Xp, $"order:{order.Template}");
-        Orders.Refill(ctx);
+        Orders.Complete(ctx, order);
     }
 }

@@ -51,6 +51,9 @@ public sealed class GameState
     /// <summary>How many orders have been rolled (seeds the next roll, so it's deterministic).</summary>
     public int OrderRolls { get; set; }
 
+    /// <summary>Learned skills (ids). Points come from levels, see <see cref="SkillDb"/>.</summary>
+    public HashSet<string> Skills { get; set; } = new();
+
     public double GetStat(string id) => Stats.TryGetValue(id, out var v) ? v : 0;
 
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;

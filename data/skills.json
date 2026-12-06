@@ -1,0 +1,65 @@
+// Skill tree. Every level after the first gives pointsPerLevel skill points (levels earned before the tree existed count).
+// Skills change HOW you play (technique, the saw's limbing, hauling, deals) rather than repeat the shop's raw +%.
+// branch + tier place a skill (tier 0 = top). requires: skills needed first. requiresUpgrade: a tool you must own.
+// effects: { stat, mult } multiplies a stat, { stat, add } adds to it. Stats read by the game:
+//   clean_bonus, backcut_bonus (chop bonuses), aim_assist (axe + saw), directed_xp (XP per directed fell),
+//   saw_limb_reach, saw_limb_speed, saw_speed, drag_heavy (load at which you're slowest), drag_light (load you can
+//   still sprint with), knock_speed (log speed that knocks you over), rope_count, order_bonus, max_orders, log_price.
+// resetCost: price to unlearn everything (points come back). Tune live: skill.list, skill.learn, skill.reset, xp.give.
+{
+  "pointsPerLevel": 1,
+  "resetCost": 100,
+  "branches": [
+    { "id": "felling",  "name": "Felling",  "color": "8FDC6A" },
+    { "id": "chainsaw", "name": "Chainsaw", "color": "F07A1A" },
+    { "id": "hauling",  "name": "Hauling",  "color": "6FC3FF" },
+    { "id": "trade",    "name": "Trade",    "color": "F2D16B" }
+  ],
+  "skills": [
+    { "id": "clean_strokes", "branch": "felling", "tier": 0, "cost": 1,
+      "name": "Clean Strokes", "description": "Hits that land in your own notch bite 20% deeper. Rewards a steady rhythm on one spot.",
+      "effects": [ { "stat": "clean_bonus", "mult": 1.2 } ] },
+    { "id": "steady_aim", "branch": "felling", "tier": 0, "cost": 1,
+      "name": "Steady Aim", "description": "Much stronger aim assist for the axe and the chainsaw: the cut snaps onto the trunk or branch you mean.",
+      "effects": [ { "stat": "aim_assist", "mult": 1.75 } ] },
+    { "id": "fellers_eye", "branch": "felling", "tier": 1, "cost": 1, "requires": ["clean_strokes"],
+      "name": "Feller's Eye", "description": "+15 XP for every tree that falls where your notch aims (notch, then back cut).",
+      "effects": [ { "stat": "directed_xp", "add": 15 } ] },
+    { "id": "back_cut_master", "branch": "felling", "tier": 2, "cost": 2, "requires": ["fellers_eye"],
+      "name": "Back Cut Master", "description": "Back cuts bite 30% deeper, so a notched tree comes down in a few clean hits.",
+      "effects": [ { "stat": "backcut_bonus", "mult": 1.3 } ] },
+
+    { "id": "long_bar", "branch": "chainsaw", "tier": 0, "cost": 1, "requiresUpgrade": "chainsaw",
+      "name": "Long Bar", "description": "The chainsaw strips branches 35% farther from you while you walk along a log.",
+      "effects": [ { "stat": "saw_limb_reach", "mult": 1.35 } ] },
+    { "id": "rip_through", "branch": "chainsaw", "tier": 1, "cost": 1, "requires": ["long_bar"], "requiresUpgrade": "chainsaw",
+      "name": "Rip Through", "description": "Limbing with the saw goes 60% faster: whole crowns come off in a sweep.",
+      "effects": [ { "stat": "saw_limb_speed", "mult": 1.6 } ] },
+    { "id": "bucking_pro", "branch": "chainsaw", "tier": 2, "cost": 2, "requires": ["rip_through"], "requiresUpgrade": "chainsaw",
+      "name": "Bucking Pro", "description": "The chain cuts 25% faster through everything: felling and bucking.",
+      "effects": [ { "stat": "saw_speed", "mult": 1.25 } ] },
+
+    { "id": "strong_back", "branch": "hauling", "tier": 0, "cost": 1,
+      "name": "Strong Back", "description": "Heavy logs slow you down 25% less.",
+      "effects": [ { "stat": "drag_heavy", "mult": 1.25 } ] },
+    { "id": "sure_footing", "branch": "hauling", "tier": 0, "cost": 1,
+      "name": "Sure Footing", "description": "Rolling and sliding logs need to hit you 60% harder to knock you over.",
+      "effects": [ { "stat": "knock_speed", "mult": 1.6 } ] },
+    { "id": "light_feet", "branch": "hauling", "tier": 1, "cost": 1, "requires": ["strong_back"],
+      "name": "Light Feet", "description": "You can still sprint with loads 50% heavier.",
+      "effects": [ { "stat": "drag_light", "mult": 1.5 } ] },
+    { "id": "extra_coil", "branch": "hauling", "tier": 2, "cost": 2, "requires": ["light_feet"],
+      "name": "Extra Coil", "description": "Carry one more rope: tie one more log at a time.",
+      "effects": [ { "stat": "rope_count", "add": 1 } ] },
+
+    { "id": "foremans_favourite", "branch": "trade", "tier": 0, "cost": 1,
+      "name": "Foreman's Favourite", "description": "Order bonuses from the Foreman's Office are 25% bigger.",
+      "effects": [ { "stat": "order_bonus", "mult": 1.25 } ] },
+    { "id": "haggler", "branch": "trade", "tier": 1, "cost": 1, "requires": ["foremans_favourite"],
+      "name": "Haggler", "description": "Every log sells for 10% more at the log yard.",
+      "effects": [ { "stat": "log_price", "mult": 1.1 } ] },
+    { "id": "third_hand", "branch": "trade", "tier": 2, "cost": 2, "requires": ["haggler"],
+      "name": "Third Hand", "description": "Work on one more Foreman's Office order at once.",
+      "effects": [ { "stat": "max_orders", "add": 1 } ] }
+  ]
+}

@@ -68,8 +68,8 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
         var quality = ClassifyHit(grid, band, Angle);
         float bonus = quality switch
         {
-            HitQuality.Clean => ChopRules.CleanBonus.Value,
-            HitQuality.BackCut => ChopRules.BackCutBonus.Value,
+            HitQuality.Clean => ChopRules.CleanBonus.Value * (float)SkillDb.Mult(ctx.State, "clean_bonus"),
+            HitQuality.BackCut => ChopRules.BackCutBonus.Value * (float)SkillDb.Mult(ctx.State, "backcut_bonus"),
             _ => 1f,
         };
         float bite = ChopRules.Bite.Value * Power / Math.Max(0.1f, tree.SpeciesDef.Hardness) * bonus;
@@ -205,7 +205,7 @@ public sealed record SellLogCommand(int TreeId, int PieceStart) : ISimCommand
         var tree = ctx.State.Trees.Find(t => t.Id == TreeId);
         var piece = tree?.Pieces.Find(p => p.Start == PieceStart && !p.IsStump);
         if (tree == null || piece == null || tree.State != TreeState.Felled) return;
-        double value = LogPricing.Value(tree, piece);
+        double value = LogPricing.Value(tree, piece, SkillDb.Mult(ctx.State, "log_price"));
         bool limbed = tree.IsLimbed(piece);
         var info = LogInfo.For(tree, piece);
         tree.Pieces.Remove(piece);

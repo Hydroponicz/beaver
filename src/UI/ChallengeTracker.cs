@@ -21,6 +21,7 @@ public partial class ChallengeTracker : Control
 
     private VBoxContainer _box = null!;
     private Label _level = null!;
+    private Label _skillPoints = null!;
     private ProgressBar _xpBar = null!;
     private VBoxContainer _rows = null!;
     private VBoxContainer _orders = null!;
@@ -41,6 +42,9 @@ public partial class ChallengeTracker : Control
         _box.AddChild(_level);
         _xpBar = Bar(Xp, 5);
         _box.AddChild(_xpBar);
+        _skillPoints = UiStyle.Label("", 16, UiStyle.Gold);
+        _skillPoints.HorizontalAlignment = HorizontalAlignment.Right;
+        _box.AddChild(_skillPoints);
         _box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6), MouseFilter = MouseFilterEnum.Ignore });
         _rows = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         _rows.AddThemeConstantOverride("separation", 6);
@@ -94,7 +98,10 @@ public partial class ChallengeTracker : Control
     {
         var state = Game.Instance.Sim.State;
         var (level, into, needed) = ChallengeDb.LevelFor(state.Xp);
+        int free = SkillDb.PointsFree(state);
         _level.Text = $"Level {level}   {into:0}/{needed:0} XP";
+        _skillPoints.Visible = free > 0;
+        _skillPoints.Text = $"{free} skill point{(free == 1 ? "" : "s")} to spend  [{Beaver.Input.InputPrompts.For(Beaver.Input.Actions.Skills)}]";
         _xpBar.Value = needed > 0 ? into / needed : 0;
 
         var active = Progression.Active(state);
@@ -203,7 +210,10 @@ public partial class ChallengeTracker : Control
 
     private void OnLevelUp(LevelUp e)
     {
-        Toasts.Show($"Level {e.Level}!", "You're getting the hang of this.", Xp);
+        string open = $"[{Beaver.Input.InputPrompts.For(Beaver.Input.Actions.Skills)}]";
+        Toasts.Show($"Level {e.Level}!", SkillDb.PointsPerLevel > 0
+            ? $"New skill point! Spend it in Skills: {open} or the pause menu."
+            : "You're getting the hang of this.", Xp);
         _refresh = 0;
     }
 
