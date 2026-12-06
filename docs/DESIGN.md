@@ -162,6 +162,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Wood chips appeared in the air near the tree** (probably since M1). GPU particles collide with a height map captured from above; it captured trees too, so chips spawned at a trunk were "inside" that surface and got pushed up onto the crown. The capture now sees only the terrain (also fixes debris on the player for good). Chips now fly out of the notch.
   - **Limbing leaves** fell like low gravity. Now a leafy burst like the crown impact: up and out fast, slowed by air drag, then down at near-real gravity.
   - **Knockdown was too easy and too long** (producer: "my fault" for asking +3 s). Tuned: a 400 kg log must come at 4 m/s (was 2.5); heavy logs still count more, but capped at ×1.6 (a 1 t+ log at 2.5 m/s); the log on your own rope needs 1.5× more; a log sliding out from under you at 3 m/s (was 2); down 2 s (+ up to 1 s for hard hits; was 4.4 + 1.5); 2 s immunity after getting up. Throw and tumble unchanged.
+- 2026-12-06 — Still knocked down too often while hauling (producer). The log on your rope never knocks you down now, nor for 1.5 s after you let go of it (`player.knock_rope_safe`, `player.knock_rope_grace`). Other logs and falling trees still do.
 
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
