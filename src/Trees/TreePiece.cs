@@ -66,7 +66,7 @@ public partial class TreePiece : RigidBody3D
         _colors = TreeColors.For(tree.SpeciesDef);
         Name = $"Log{tree.Id}_{span.Start}";
         CollisionLayer = Layers.Trees;
-        CollisionMask = Layers.World | Layers.Trees;
+        CollisionMask = Layers.World | Layers.Trees | Layers.Vehicles;
         ContactMonitor = true;
         ContinuousCd = true; // the terrain is a heightfield with no thickness: fast trunk tips must not tunnel through
         MaxContactsReported = 4;

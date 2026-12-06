@@ -7,6 +7,7 @@ public static class Layers
     public const uint Trees = 2;
     public const uint Debris = 4;
     public const uint Player = 8;
+    public const uint Vehicles = 16;
 }
 
 /// <summary>Render (visual) layer bit masks.</summary>

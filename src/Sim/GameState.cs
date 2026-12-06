@@ -62,6 +62,10 @@ public sealed class GameState
     public List<Worker> Workers { get; set; } = new();
     public int NextWorkerId { get; set; } = 1;
 
+    /// <summary>Vehicles in the world (see <see cref="VehicleSystem"/>).</summary>
+    public List<Vehicle> Vehicles { get; set; } = new();
+    public int NextVehicleId { get; set; } = 1;
+
     public double GetStat(string id) => Stats.TryGetValue(id, out var v) ? v : 0;
 
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;

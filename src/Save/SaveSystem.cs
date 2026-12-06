@@ -90,6 +90,8 @@ public sealed partial class SaveSystem
         file.State.Orders ??= new List<Order>();
         file.State.Skills ??= new HashSet<string>();
         file.State.Workers ??= new List<Worker>();
+        file.State.Vehicles ??= new List<Vehicle>();
+        foreach (var v in file.State.Vehicles) v.Hooks ??= new List<VehicleHook>();
         if (file.State.Day < 1) file.State.Day = 1;
         file.FormatVersion = CurrentFormatVersion;
     }

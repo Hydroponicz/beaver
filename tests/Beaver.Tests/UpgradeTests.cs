@@ -48,6 +48,7 @@ public class UpgradeTests
             Assert.False(string.IsNullOrWhiteSpace(u.Name));
             Assert.Equal(u.Costs.Count + 1, u.Values.Count);   // one value per level, incl. level 0
             if (u.IsTool) Assert.Equal(new double[] { 0, 1 }, u.Values); // tools: not owned / owned
+            else if (u.Stat == "chokers") Assert.True(u.Values[0] >= 1);  // a count: level 0 = what the skidder comes with
             else Assert.Equal(1, u.Values[0]);                   // level 0 = the stock tool
             if (u.Requires.Length > 0) Assert.NotNull(UpgradeDb.Get(u.Requires));
             for (int i = 1; i < u.Values.Count; i++) Assert.True(u.Values[i] > u.Values[i - 1], $"{u.Id} values rise");

@@ -98,7 +98,7 @@ public partial class Bunkhouse : Node3D
     {
         var p = PlayerController.Local;
         var sign = SignPosition;
-        PlayerInRange = p != null && !p.Noclip && !p.Knockdown.IsDown && !p.Dragger.IsDragging
+        PlayerInRange = p != null && !p.Noclip && !p.InVehicle && !p.Knockdown.IsDown && !p.Dragger.IsDragging
             && !Game.Instance.GameplayInputBlocked
             && new Vector2(p.GlobalPosition.X - sign.X, p.GlobalPosition.Z - sign.Z).Length() <= Range.Value;
         if (PlayerInRange && Godot.Input.IsActionJustPressed(Actions.Interact) && CrewBoard.Instance?.ClosedFrame != Engine.GetProcessFrames())

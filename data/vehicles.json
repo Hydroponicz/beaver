@@ -1,0 +1,14 @@
+// Vehicles. Each is bought as a "tool" in the shop (upgradeId) and parks at parkX/parkZ (m from the log yard),
+// heading parkYaw (degrees, 0 = nose toward the forest, -Z).
+// Winch: winchLength (m of cable, stat "winch_length" multiplies), winchPull (N, stat "winch_pull" multiplies),
+// winchSpeed (m/s reeling). How many logs at once comes from the "chokers" stat (its upgrade, level 0 = 2).
+// Driving feel is in console variables (skidder.*), not here: tune live, then copy good values into the cvar defaults.
+{
+  "vehicles": [
+    {
+      "id": "skidder", "name": "Skidder", "upgradeId": "skidder",
+      "parkX": -6, "parkZ": -10, "parkYaw": 0,
+      "winchLength": 14, "winchPull": 40000, "winchSpeed": 1.6
+    }
+  ]
+}

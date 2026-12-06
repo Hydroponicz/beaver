@@ -61,6 +61,9 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>Roughly chest height: origin for tool reach checks.</summary>
     public Vector3 Chest => GlobalPosition + Vector3.Up * 1.2f;
     public bool Noclip { get; private set; }
+    /// <summary>The vehicle you're driving, or null (on foot).</summary>
+    public Beaver.Vehicles.Skidder? Vehicle { get; private set; }
+    public bool InVehicle => Vehicle != null;
     public Vector3 SpawnPoint { get; set; }
 
     public override void _Ready()
@@ -86,7 +89,7 @@ public partial class PlayerController : CharacterBody3D
         _body.AddChild(nose);
 
         CollisionLayer = Beaver.Core.Layers.Player;
-        CollisionMask = Beaver.Core.Layers.World | Beaver.Core.Layers.Trees;
+        CollisionMask = Beaver.Core.Layers.World | Beaver.Core.Layers.Trees | Beaver.Core.Layers.Vehicles;
         // Logs never carry you along (no riding a sliding log downhill); you just stand on them.
         PlatformFloorLayers = Beaver.Core.Layers.World;
         PlatformWallLayers = 0;
@@ -119,7 +122,8 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>Write where you stand into the sim, so the save puts you back there.</summary>
     private void RecordPose()
     {
-        var p = GlobalPosition;
+        // In a vehicle: save where you'd step out, so loading doesn't put you inside it.
+        var p = Vehicle != null && Beaver.Vehicles.VehicleManager.Instance is { } vm ? vm.ExitPoint(Vehicle) : GlobalPosition;
         Game.Instance.Sim.Execute(new Beaver.Sim.SetPlayerPoseCommand(p.X, p.Y, p.Z, Rig.Yaw));
     }
 
@@ -127,6 +131,38 @@ public partial class PlayerController : CharacterBody3D
     {
         CallDeferred(MethodName.RestorePose);
         if (!OwnsChainsaw) Equip(Axe);
+    }
+
+    // ------------------------------------------------------------------ vehicles
+
+    /// <summary>Sit in a vehicle: no collider, hidden, ropes let go, the camera follows the vehicle.</summary>
+    public void EnterVehicle(Beaver.Vehicles.Skidder vehicle)
+    {
+        Dragger.Release("got in a vehicle");
+        Vehicle = vehicle;
+        _collider.Disabled = true;
+        Visible = false;
+        Velocity = Vector3.Zero;
+        FaceCamera = false;
+        Rig.FollowVehicle(vehicle);
+    }
+
+    /// <summary>Step out at <paramref name="at"/> (feet).</summary>
+    public void ExitVehicle(Vector3 at)
+    {
+        var from = Vehicle;
+        Vehicle = null;
+        _collider.Disabled = Noclip;
+        Visible = true;
+        GlobalPosition = at;
+        Velocity = Vector3.Zero;
+        if (from != null && IsInstanceValid(from))
+        {
+            var toCab = (from.GlobalPosition - at) with { Y = 0 };
+            if (toCab.LengthSquared() > 0.01f) Rotation = new Vector3(0, Mathf.Atan2(toCab.X, toCab.Z) + Mathf.Pi, 0);
+        }
+        ResetPhysicsInterpolation();
+        Rig.FollowVehicle(null);
     }
 
     // ------------------------------------------------------------------ tools
@@ -219,7 +255,7 @@ public partial class PlayerController : CharacterBody3D
             Beaver.UI.PauseMenu.Open();
             GetViewport().SetInputAsHandled();
         }
-        else if (e.IsActionPressed(Actions.SwitchTool) && !Dragger.IsDragging && !Knockdown.IsDown)
+        else if (e.IsActionPressed(Actions.SwitchTool) && !Dragger.IsDragging && !Knockdown.IsDown && !InVehicle)
         {
             SwitchTool();
             GetViewport().SetInputAsHandled();
@@ -235,6 +271,13 @@ public partial class PlayerController : CharacterBody3D
     {
         using var _ = Profiler.Measure("Player.Physics");
         float dt = (float)delta;
+        if (Vehicle != null)
+        {
+            // Ride along in the seat (keeps the forest's full trees around you, and where you'd be if the vehicle vanished).
+            if (IsInstanceValid(Vehicle)) GlobalPosition = Vehicle.SeatGlobal;
+            Velocity = Vector3.Zero;
+            return;
+        }
         bool down = Knockdown.IsDown;
         bool blocked = Game.Instance.GameplayInputBlocked || down;
 
@@ -355,6 +398,7 @@ public partial class PlayerController : CharacterBody3D
     private static void Teleport(float x, float y, float z)
     {
         var p = Require();
+        if (p.Vehicle != null) Beaver.Vehicles.VehicleManager.Instance?.GetOut(p, p.Vehicle);
         p.GlobalPosition = new Vector3(x, y, z);
         p.Velocity = Vector3.Zero;
         p.ResetPhysicsInterpolation();

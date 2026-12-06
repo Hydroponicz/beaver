@@ -52,6 +52,19 @@ public partial class CameraRig : Node3D
     private static readonly CVar<float> CollideReturn =
         new CVar<float>("cam.collide_return", 3f, "How quickly the camera eases back out once a tree is no longer in the way").WithRange(0.2f, 50f);
 
+    private static readonly CVar<float> VehicleDistance =
+        new CVar<float>("cam.vehicle_distance", 8.5f, "Chase camera distance behind a vehicle (m)").WithRange(2f, 40f);
+    private static readonly CVar<float> VehicleHeight =
+        new CVar<float>("cam.vehicle_height", 2.6f, "Chase camera pivot height above the vehicle (m)").WithRange(0f, 10f);
+    private static readonly CVar<float> VehicleFollow =
+        new CVar<float>("cam.vehicle_follow", 2.2f, "How quickly the chase camera swings back behind the vehicle (0 = never)").WithRange(0f, 20f);
+    private static readonly CVar<float> VehicleRecenterDelay =
+        new CVar<float>("cam.vehicle_recenter", 1.2f, "Seconds after you last looked around before the chase camera swings back behind").WithRange(0f, 30f);
+    private static readonly CVar<float> VehiclePitch =
+        new CVar<float>("cam.vehicle_pitch", -14f, "Pitch the chase camera settles to (degrees)").WithRange(-60f, 30f);
+    private static readonly CVar<float> VehicleFov =
+        new CVar<float>("cam.vehicle_fov", 7f, "Extra field of view at top speed (degrees): a sense of speed").WithRange(0f, 40f);
+
     public static readonly CVar<float> ShakeStrength =
         new CVar<float>("cam.shake", 1f, "Screen shake strength (0 = off, accessibility)", CVarFlags.Archive).WithRange(0f, 2f);
     private static readonly CVar<float> ShakeMaxAngle =
@@ -72,6 +85,10 @@ public partial class CameraRig : Node3D
     private float _yaw;
     private float _pitchRad = Mathf.DegToRad(-12f);
     private float _blend; // 0 = third person, 1 = first person
+    private Beaver.Vehicles.Skidder? _vehicle;
+    private float _sinceLook = 99f;
+    private float _speedFov;
+    private float _lastVehicleYaw;
     private float _treeClear = float.MaxValue; // smoothed arm length allowed by trees
 
     public Camera3D Camera { get; private set; } = null!;
@@ -141,6 +158,24 @@ public partial class CameraRig : Node3D
 
     public void ToggleView() => FirstPerson.Value = !FirstPerson.Value;
 
+    /// <summary>Chase a vehicle (null = back to the player). The camera swings behind it when you stop looking around.</summary>
+    public void FollowVehicle(Beaver.Vehicles.Skidder? vehicle)
+    {
+        if (_vehicle != null && IsInstanceValid(_vehicle)) _arm.RemoveExcludedObject(_vehicle.GetRid());
+        _vehicle = vehicle;
+        if (vehicle == null) return;
+        _arm.AddExcludedObject(vehicle.GetRid());
+        _lastVehicleYaw = HeadingYaw(vehicle.GlobalBasis);
+        _sinceLook = 99f;
+    }
+
+    /// <summary>Camera yaw that looks the way a vehicle faces.</summary>
+    private static float HeadingYaw(Basis b)
+    {
+        var fwd = -b.Z;
+        return new Vector2(fwd.X, fwd.Z).LengthSquared() < 1e-4f ? 0f : Mathf.Atan2(-fwd.X, -fwd.Z);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (Game.Instance.GameplayInputBlocked) return;
@@ -159,6 +194,7 @@ public partial class CameraRig : Node3D
 
     private void AddLook(float yawDelta, float pitchDelta)
     {
+        if (yawDelta != 0f || pitchDelta != 0f) _sinceLook = 0f;
         _yaw = Mathf.Wrap(_yaw + yawDelta, -Mathf.Pi, Mathf.Pi);
         float min = Mathf.DegToRad(IsFirstPerson ? -88f : -75f);
         float max = Mathf.DegToRad(IsFirstPerson ? 88f : 60f);
@@ -188,16 +224,41 @@ public partial class CameraRig : Node3D
         _blend = Mathf.MoveToward(_blend, targetBlend, TransitionSpeed.Value * realDelta * 0.5f);
         float t = Mathf.SmoothStep(0f, 1f, _blend);
 
-        Vector3 feet = _target.GetGlobalTransformInterpolated().Origin;
-        Vector3 pivot = feet + Vector3.Up * (Mathf.Lerp(PivotHeight.Value, EyeHeight.Value, t) + HeightOffset);
+        Vector3 pivot;
+        float speedFov = 0f;
+        if (_vehicle != null && !IsInstanceValid(_vehicle)) _vehicle = null;
+        if (_vehicle != null)
+        {
+            var vt = _vehicle.GetGlobalTransformInterpolated();
+            pivot = (vt.Origin + Vector3.Up * VehicleHeight.Value).Lerp(vt * Beaver.Vehicles.Skidder.Eye, t);
+            // The view turns with the vehicle; in third person it also swings back behind once you stop looking around.
+            float heading = HeadingYaw(vt.Basis);
+            _yaw = Mathf.Wrap(_yaw + Mathf.AngleDifference(_lastVehicleYaw, heading) * t, -Mathf.Pi, Mathf.Pi);
+            _lastVehicleYaw = heading;
+            _sinceLook += realDelta;
+            float speed = _vehicle.LinearVelocity.Length();
+            if (_sinceLook > VehicleRecenterDelay.Value && VehicleFollow.Value > 0f)
+            {
+                float k = Mathf.Clamp(speed / 3f, 0f, 1f) * (1f - t);
+                float follow = 1f - Mathf.Exp(-VehicleFollow.Value * k * realDelta);
+                _yaw = Mathf.LerpAngle(_yaw, heading, follow);
+                _pitchRad = Mathf.LerpAngle(_pitchRad, Mathf.DegToRad(VehiclePitch.Value), follow * 0.6f);
+            }
+            speedFov = VehicleFov.Value * Mathf.Clamp(Mathf.Abs(_vehicle.ForwardSpeed) / 10f, 0f, 1f);
+        }
+        else
+        {
+            Vector3 feet = _target.GetGlobalTransformInterpolated().Origin;
+            pivot = feet + Vector3.Up * (Mathf.Lerp(PivotHeight.Value, EyeHeight.Value, t) + HeightOffset);
+        }
         float wantExtra = DragFrame.Value && !IsFirstPerson && FramePoints.Count > 0 ? SolveFrame(pivot) : 0f;
         _extra = Mathf.Lerp(_extra, wantExtra, 1f - Mathf.Exp(-DragSpeed.Value * realDelta));
         if (_extra < 0.01f) _extra = 0f;
         GlobalPosition = pivot + Vector3.Up * (_extra * DragRaise.Value * (1f - t));
         Rotation = new Vector3(0, _yaw, 0);
         _pitch.Rotation = new Vector3(_pitchRad - TiltFor(_extra) * (1f - t), 0, 0);
-        _arm.Position = new Vector3(Mathf.Lerp(Shoulder.Value, 0f, t), 0, 0);
-        float want = Distance.Value + _extra;
+        _arm.Position = new Vector3(_vehicle != null ? 0f : Mathf.Lerp(Shoulder.Value, 0f, t), 0, 0);
+        float want = (_vehicle != null ? VehicleDistance.Value : Distance.Value) + _extra;
         _arm.SpringLength = Mathf.Lerp(Mathf.Min(want, TreeClearance(want, realDelta)), 0f, t);
         // Shake (real time, so slow-mo doesn't freeze it).
         _trauma = Mathf.MoveToward(_trauma, 0f, ShakeDecay.Value * realDelta);
@@ -209,7 +270,8 @@ public partial class CameraRig : Node3D
             shake * Noise(_shakeTime, 3.1f) * 0.6f);
 
         _fovKick = Mathf.Lerp(_fovKick, 0f, 1f - Mathf.Exp(-14f * realDelta));
-        Camera.Fov = Fov.Value + _fovKick;
+        _speedFov = Mathf.Lerp(_speedFov, speedFov, 1f - Mathf.Exp(-3f * realDelta));
+        Camera.Fov = Fov.Value + _fovKick + _speedFov;
     }
 
     /// <summary>

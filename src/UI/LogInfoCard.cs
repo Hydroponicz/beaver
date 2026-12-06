@@ -116,7 +116,7 @@ public partial class LogInfoCard : Control
     public override void _Process(double delta)
     {
         using var _ = Profiler.Measure("UI.LogInfo");
-        var subject = Enabled.Value && !Game.Instance.GameplayInputBlocked ? FindSubject() : null;
+        var subject = Enabled.Value && !Game.Instance.GameplayInputBlocked && Beaver.Player.PlayerController.Local?.InVehicle != true ? FindSubject() : null;
         _panel.Visible = subject != null;
         Current = null;
         bool ringShown = false;

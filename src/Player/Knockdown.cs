@@ -20,6 +20,7 @@ public partial class Knockdown : Node
     private static readonly CVar<bool> Enabled = new("player.knockdown", true, "Moving logs knock you over");
     /// <summary>player.knock_speed with skills (Sure Footing).</summary>
     private static float HitSpeedNow => HitSpeed.Value * (Game.Instance == null ? 1f : (float)Beaver.Sim.SkillDb.Mult(Game.Instance.Sim.State, "knock_speed"));
+    private static readonly CVar<float> VehicleSpeed = new CVar<float>("player.knock_vehicle_speed", 2.5f, "A vehicle driving into you faster than this (m/s) knocks you down").WithRange(0.1f, 50f);
     private static readonly CVar<float> HitSpeed = new CVar<float>("player.knock_speed", 4.0f, "A log of player.knock_ref_mass moving toward you faster than this (m/s) knocks you down. Heavier logs need less speed").WithRange(0.1f, 50f);
     private static readonly CVar<float> RefMass = new CVar<float>("player.knock_ref_mass", 400f, "Hit severity = speed × sqrt(mass / this). A 4× heavier log hits as hard at half the speed").WithRange(1f, 100000f);
     private static readonly CVar<float> MaxWeight = new CVar<float>("player.knock_max_weight", 1.6f, "Cap on how much a heavy log's mass multiplies its hit (1.6 = a 1 t+ log knocks you down at 4.0/1.6 = 2.5 m/s)").WithRange(1f, 10f);
@@ -55,7 +56,7 @@ public partial class Knockdown : Node
         _body = body;
         _bodyRestPosition = body.Position;
         // A slightly fatter capsule than the collider, so contact is seen before the solver pushes the log away.
-        _sensor = new Area3D { Name = "HitSensor", CollisionLayer = 0, CollisionMask = Layers.Trees, Monitoring = true, Monitorable = false };
+        _sensor = new Area3D { Name = "HitSensor", CollisionLayer = 0, CollisionMask = Layers.Trees | Layers.Vehicles, Monitoring = true, Monitorable = false };
         _sensor.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = radius + 0.2f, Height = height + 0.2f }, Position = new Vector3(0, height * 0.5f, 0) });
         player.AddChild(_sensor);
     }
@@ -74,7 +75,7 @@ public partial class Knockdown : Node
             if (_getUpLeft <= 0) _graceLeft = Grace.Value;
         }
         else if (_graceLeft > 0) _graceLeft -= delta;
-        else if (Enabled.Value && !_player.Noclip) CheckHits();
+        else if (Enabled.Value && !_player.Noclip && !_player.InVehicle) CheckHits();
     }
 
     public override void _Process(double delta)
@@ -109,6 +110,14 @@ public partial class Knockdown : Node
         Vector3 chest = _player.Chest;
         foreach (var node in _sensor.GetOverlappingBodies())
         {
+            if (node is Beaver.Vehicles.Skidder vehicle)
+            {
+                // Don't stand in front of a moving skidder.
+                Vector3 toMe = (chest - vehicle.GlobalPosition) with { Y = 0 };
+                float closing = toMe.LengthSquared() < 1e-4f ? 0f : vehicle.LinearVelocity.Dot(toMe.Normalized());
+                if (closing > VehicleSpeed.Value) { KnockDown(toMe.Normalized(), closing * 1.5f, "run over"); return; }
+                continue;
+            }
             if (node is not TreePiece log || log.Mass < MinMass.Value) continue;
             if (log.Joint != null && !FallingTrees.Value) continue;
 

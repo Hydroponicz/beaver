@@ -17,6 +17,7 @@ public partial class Hud : CanvasLayer
     private Tween? _flashTween;
     private Label _money = null!;
     private Label _tool = null!;
+    private Label _speed = null!;
     private double _moneyShown;
     private Tween? _moneyTween;
 
@@ -65,6 +66,9 @@ public partial class Hud : CanvasLayer
         root.AddChild(_flash);
 
         // Which tool you hold, bottom right (only once you own more than one).
+        _speed = MakeLabel(26);
+        _speed.HorizontalAlignment = HorizontalAlignment.Right;
+        _speed.Visible = false;
         _tool = MakeLabel(20);
         _tool.HorizontalAlignment = HorizontalAlignment.Right;
         _tool.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
@@ -72,6 +76,7 @@ public partial class Hud : CanvasLayer
         _tool.GrowVertical = Control.GrowDirection.Begin;
         _tool.Position = new Vector2(-24, -48);
         root.AddChild(_tool);
+        root.AddChild(_speed);
 
         root.AddChild(new Compass { Name = "Compass" });
         root.AddChild(new ChallengeTracker { Name = "Challenges" });
@@ -183,7 +188,7 @@ public partial class Hud : CanvasLayer
         _reticle.Modulate = hasTarget ? new Color("F2B544") : Colors.White;
 
         var player = PlayerController.Local;
-        _tool.Visible = !blocked && player != null && player.OwnsChainsaw;
+        _tool.Visible = !blocked && player != null && player.OwnsChainsaw && !player.InVehicle;
         if (_tool.Visible)
         {
             string other = player!.Tool == player.Saw ? "Axe" : "Chainsaw";
@@ -194,8 +199,22 @@ public partial class Hud : CanvasLayer
         }
 
         var dragger = PlayerController.Local?.Dragger;
+        var vehicles = Beaver.Vehicles.VehicleManager.Instance;
         string text = "";
-        if (!blocked && dragger?.IsDragging == true)
+        _speed.Visible = !blocked && player?.Vehicle != null;
+        if (player?.Vehicle is { } driving)
+        {
+            if (!blocked) text = Beaver.Vehicles.VehicleManager.DrivePromptText(driving);
+            if (_speed.Visible)
+            {
+                string load = driving.CableCount > 0 ? $"\n{driving.CableCount} log{(driving.CableCount > 1 ? "s" : "")} on the winch, {driving.LoadMass:0} kg" : "";
+                _speed.Text = $"{Mathf.Abs(driving.ForwardSpeed) * 3.6f:0} km/h{(driving.ForwardSpeed < -0.5f ? "  R" : "")}{load}";
+                var vp = GetViewport().GetVisibleRect().Size;
+                _speed.ResetSize();
+                _speed.Position = new Vector2(vp.X - _speed.Size.X - 24f, vp.Y - _speed.Size.Y - 24f);
+            }
+        }
+        else if (!blocked && dragger?.IsDragging == true)
         {
             text = dragger.Stuck ? "It won't budge: too heavy or snagged. Pull from another angle or buck it shorter    " : "";
             text += dragger.PromptText();
@@ -208,6 +227,9 @@ public partial class Hud : CanvasLayer
             if (Beaver.World.ToolShed.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Tool shed";
             if (Beaver.World.ForemansOffice.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Order board";
             if (Beaver.World.Bunkhouse.Instance?.PlayerInRange == true) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Hire crew";
+            string hook = vehicles?.HookPromptText() ?? "";
+            if (hook.Length > 0) text += (text.Length > 0 ? "    " : "") + hook;
+            if (vehicles?.EnterCandidate != null) text += (text.Length > 0 ? "    " : "") + $"[{InputPrompts.For(Actions.Interact)}] Drive skidder";
         }
         _prompt.Visible = text.Length > 0;
         if (_prompt.Visible)

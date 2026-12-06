@@ -99,7 +99,7 @@ public partial class ForemansOffice : Node3D
     {
         var p = PlayerController.Local;
         var board = BoardPosition;
-        PlayerInRange = p != null && !p.Noclip && !p.Knockdown.IsDown && !p.Dragger.IsDragging
+        PlayerInRange = p != null && !p.Noclip && !p.InVehicle && !p.Knockdown.IsDown && !p.Dragger.IsDragging
             && !Game.Instance.GameplayInputBlocked
             && new Vector2(p.GlobalPosition.X - board.X, p.GlobalPosition.Z - board.Z).Length() <= Range.Value;
         if (PlayerInRange && Godot.Input.IsActionJustPressed(Actions.Interact) && OrderBoard.Instance?.ClosedFrame != Engine.GetProcessFrames())

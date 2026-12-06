@@ -1,10 +1,43 @@
 // Upgrade tracks sold at the tool shed. values[n] = stat multiplier at level n (values[0] = what you start with),
 // costs[n] = price to go from level n to n+1. Stats: axe_power (chop depth per hit), swing_speed, rope_pull, rope_count (ropes you can tie at once),
-// chainsaw (tool: 0 = not owned, 1 = owned), saw_speed (chainsaw cutting speed).
+// chainsaw (tool: 0 = not owned, 1 = owned), saw_speed (chainsaw cutting speed),
+// skidder (tool, see vehicles.json), winch_pull, winch_length (multipliers), chokers (logs on the winch at once: a count, level 0 = 2).
 // kind "tool": a one-off purchase, values [0, 1]. requires: id that must be owned first (hidden as locked until then).
 // Tune live: upgrade.set <id> <level>, give money <n>.
 {
   "upgrades": [
+    {
+      "id": "skidder", "order": -8, "kind": "tool",
+      "name": "Skidder",
+      "description": "A log tractor with a winch. Choke logs to its cable, reel them up to the arch and drive them to the yard. Parks next to camp.",
+      "stat": "skidder", "format": "{0:0}",
+      "values": [0, 1],
+      "costs":  [3500]
+    },
+    {
+      "id": "winch_pull", "order": -7, "requires": "skidder",
+      "name": "Winch Gearbox",
+      "description": "The skidder's winch reels in heavier loads.",
+      "stat": "winch_pull", "format": "{0:0.##}× winch pull",
+      "values": [1, 1.5, 2.2, 3],
+      "costs":  [600, 1500, 3500]
+    },
+    {
+      "id": "chokers", "order": -6, "requires": "skidder",
+      "name": "More Chokers",
+      "description": "Hang more logs on the skidder's cable at once.",
+      "stat": "chokers", "format": "{0:0} logs",
+      "values": [2, 3, 4, 5],
+      "costs":  [500, 1400, 3200]
+    },
+    {
+      "id": "winch_cable", "order": -5, "requires": "skidder",
+      "name": "Longer Cable",
+      "description": "Reach logs further from the skidder: less driving into the trees.",
+      "stat": "winch_length", "format": "{0:0.##}× cable",
+      "values": [1, 1.4, 1.9],
+      "costs":  [400, 1200]
+    },
     {
       "id": "chainsaw", "order": -10, "kind": "tool",
       "name": "Chainsaw",

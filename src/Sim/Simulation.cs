@@ -66,6 +66,7 @@ public sealed class Simulation
         _ctx = new SimContext(this);
         AddSystem(new DayClock());
         AddSystem(new WorkerSystem());
+        AddSystem(new VehicleSystem());
     }
 
     public void AddSystem(ISimSystem system) => _systems.Add(system);

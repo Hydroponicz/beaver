@@ -161,7 +161,7 @@ public partial class ChainsawTool : Node3D, IChopTool
         using var _ = Profiler.Measure("Tools.Chainsaw");
         float dt = (float)delta;
         bool blocked = Game.Instance.GameplayInputBlocked;
-        bool canUse = !blocked && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown;
+        bool canUse = !blocked && !_player.InVehicle && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown;
         bool held = canUse && (_testHold || Godot.Input.IsActionPressed(Actions.Primary)
                     && (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured || InputDevices.Instance.Kind == InputDeviceKind.Gamepad));
 

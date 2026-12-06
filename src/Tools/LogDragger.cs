@@ -142,7 +142,7 @@ public partial class LogDragger : Node
         // A woodcutter started hauling a log you had roped: it's theirs now.
         foreach (var r in _ropes.ToList())
             if (IsInstanceValid(r.Log) && r.Log.Freeze) Untie(r.Log, "a woodcutter took it");
-        bool blocked = Game.Instance.GameplayInputBlocked || _player.Knockdown.IsDown;
+        bool blocked = Game.Instance.GameplayInputBlocked || _player.Knockdown.IsDown || _player.InVehicle;
         // At the tool shed (empty-handed), Interact opens the shop instead.
         bool atShed = !IsDragging && Beaver.World.ToolShed.Instance?.PlayerInRange == true;
         Candidate = blocked || _player.Noclip || atShed ? null : FindCandidate(out _grabLocal);
@@ -231,6 +231,7 @@ public partial class LogDragger : Node
         var point = hit["position"].AsVector3();
         // Logs a woodcutter is hauling (kinematic) can't be roped.
         if (piece == null || piece.Joint != null || piece.Freeze || point.DistanceTo(_player.Chest) > Reach.Value) return null;
+        if (Beaver.Vehicles.VehicleManager.Instance?.IsHooked(piece) == true) return null; // on a skidder's winch
 
         // Tie the rope right where you aimed. On a branch, tie it to the trunk at that height instead.
         var local = piece.ToLocal(point);

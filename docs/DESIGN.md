@@ -55,7 +55,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 ## Camera
 - **Decided:** third-person camera on foot, with an optional first-person toggle.
 - Third-person chopping needs a precise aim: a reticle plus a hit-point preview on the trunk (shows where the notch will land), and a camera that slightly zooms/shoulders in when close to a tree.
-- Vehicle cameras (chase cam, cab first-person) come later with vehicles (M5).
+- Vehicle cameras: chase camera that swings back behind you, cab first-person on the view toggle (built with the skidder, M5a).
 - Overview/tycoon camera for planning roads and factories: later.
 
 ## Art
@@ -270,6 +270,30 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Checked against the tree data, not physics shapes: no new colliders on the dozens of nearby proxy trees, and the cost shows as `Camera.Occlusion` in the profiler.
   - Logs on the ground don't pull the camera in: a log you drag behind you would keep yanking it forward.
   - Tunables: `cam.collide_trees` (on/off, saved), `cam.collide_foliage` (how much foliage counts as solid, 0 = trunks and branch wood only), `cam.collide_radius`, `cam.collide_step`. `cam.info` prints the current room. Claude's note: if foliage pulling in feels jumpy in dense forest, try `cam.collide_foliage 0.5`, or 0 for trunks only.
+
+- 2026-12-06 — **M5a: the skidder (built, placeholder model).** Producer: add the skidder with a placeholder model; driving must be fun and feel good. Roads, trucks and NPC drivers wait until driving has been playtested (Claude's recommendation, agreed).
+  - **Buying:** a "tool" in the tool shed, **$3,500** (about three chainsaws). It's delivered to a parking spot beside the log yard (`data/vehicles.json`). Upgrades after it: Winch Gearbox (pull), More Chokers (2 → 5 logs at once), Longer Cable (14 m → 27 m).
+  - **Driving feel** (all `skidder.*` cvars). A raycast vehicle, tuned for fun rather than simulation:
+    - Punchy: 0 to 20 km/h in about a second, top speed 36 km/h, reverse 16 km/h. Brake/reverse is on one control (S / L2), like most driving games.
+    - Heavy and planted: 7 t, extra gravity, low centre of mass, anti-roll bars. Tyre forces act near the centre of mass, so it leans in turns but rarely rolls.
+    - Steering ramps in (smooth on a keyboard) and narrows with speed. The rear wheels also steer the other way, like a real skidder's articulated frame, so it turns tight at crawling speed; that fades out at speed so it stays calm.
+    - It holds itself on slopes when you let go, and levels itself in the air. On its side or roof, hold the handbrake for a second to set it back on its wheels.
+    - Bumps shake the camera and rumble the pad. Engine pitch follows speed and load. The body is slippery, so it glances off trunks rather than sticking to them.
+  - **Chase camera:** about 8.5 m behind. It turns with the vehicle and swings back behind you 1.2 s after you stop looking around. A small field-of-view boost at speed gives a sense of speed. V / R3 switches to the cab view. The camera pulls in for trees as on foot.
+  - **Winch (the skidder's job):**
+    - On foot, aim at a log and press **F / Circle** to choke it to the nearest skidder. The choker goes on the end nearest the skidder, and the log must be within cable reach.
+    - In the cab, **R / R1** reels in and **F / L1** pays cable out. Reeling lifts the log's end up to the arch, so the log drags on its tail with less friction. Hold **G / D-pad down** to drop everything.
+    - The cable pulls on the skidder too, so a heavy load slows you, and the winch stalls if the load is too heavy to reel in ("drive to drag it").
+    - Logs sell as soon as they reach the log yard, still on the winch.
+  - **Getting in:** E / Square next to the cab; E again gets out (on the driver's side, or wherever there's room). Driving a 7 t machine into someone at more than 2.5 m/s knocks them down.
+  - **How it runs:** vehicles, their pose, who drives and which logs are on the winch are sim state (commands, saved, co-op ready). Physics runs on the machine that simulates the vehicle (the driver's in co-op; the host's when parked) and reports its pose. Hooked logs don't collide with their own skidder, so a reeled-in load can't fight the chassis.
+  - **Known placeholders / limits:**
+    - Box model.
+    - Reversing over your own load passes through it.
+    - You can wedge it between trunks in dense forest; reverse out, or use `vehicle.park` to send it home.
+    - Standing trees are solid (no pushing small trees over yet).
+    - No dust or tyre tracks.
+  - **Later (M5):** NPC skidder driver collecting the crew's left logs, skid trails becoming roads, forwarder, trucks.
 
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?

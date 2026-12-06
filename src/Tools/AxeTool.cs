@@ -132,7 +132,7 @@ public partial class AxeTool : Node3D, IChopTool
         float dt = (float)delta;
         if (!_equipped) return;
         bool blocked = Game.Instance.GameplayInputBlocked;
-        bool canSwing = !blocked && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown
+        bool canSwing = !blocked && !_player.InVehicle && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown
                         && (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured || InputDevices.Instance.Kind == InputDeviceKind.Gamepad);
         // One press = one swing. A press during the current swing is remembered briefly (input buffer),
         // so tapping in rhythm chains swings without waiting for the axe to come back to rest.
@@ -192,7 +192,7 @@ public partial class AxeTool : Node3D, IChopTool
     {
         var cam = _player.Rig.Camera;
         float assist = (InputDevices.Instance.Kind == InputDeviceKind.Gamepad ? AssistPad.Value : AssistMouse.Value) * Skill("aim_assist");
-        Target = Game.Instance.GameplayInputBlocked ? null : ChopTargeting.Find(cam, _player.Chest, Reach.Value, assist, _player.GetRid());
+        Target = Game.Instance.GameplayInputBlocked || _player.InVehicle ? null : ChopTargeting.Find(cam, _player.Chest, Reach.Value, assist, _player.GetRid());
         if (Target is { } t)
         {
             _marker.Visible = true;

@@ -83,7 +83,7 @@ public static class CameraOcclusion
 
         float trunkTop = view.Span.End * grid.BandHeight, trunkBottom = view.Span.Start * grid.BandHeight;
         if (trunkTop > trunkBottom && flat < grid.BaseRadius + r)
-            Add(a, new Prim { Kind = Kind.Trunk, R = grid.BaseRadius + r, Lo = trunkBottom - r, Hi = trunkTop + r });
+            Add(a, b, new Prim { Kind = Kind.Trunk, R = grid.BaseRadius + r, Lo = trunkBottom - r, Hi = trunkTop + r });
 
         if (data.State != TreeState.Standing) return Prims.Count > 0;
         bool conifer = data.SpeciesDef.CrownShape != "round";
@@ -92,7 +92,9 @@ public static class CameraOcclusion
         {
             if (data.IsBranchCut(br.Index)) continue;
             // Cheap reject: the branch and everything on it lies within Length (+ foliage) of its base.
-            Vector3 basePt = BranchMeshBuilder.BasePoint(data, br);
+            // Same as BranchMeshBuilder.BasePoint, without building a pristine grid per branch.
+            float br07 = grid.OriginalRadiusAtHeight(br.Height) * 0.7f;
+            Vector3 basePt = br.IsTop ? new Vector3(0, br.Height, 0) : new Vector3(Mathf.Cos(br.Angle) * br07, br.Height, Mathf.Sin(br.Angle) * br07);
             float reach = br.Length + br.FoliageSize * 1.6f + r;
             if (basePt.Y + reach < segLo || basePt.Y - reach > segHi) continue;
             if (DistXZ(new Vector3(basePt.X, 0, basePt.Z), a, b) > reach) continue;
@@ -102,30 +104,50 @@ public static class CameraOcclusion
             {
                 if (fs <= 0) continue;
                 float f = br.FoliageSize * fs;
-                if (conifer) Add(a, new Prim { Kind = Kind.TopCone, A = basePt, R = f + r, Lo = -0.9f * f - r, Hi = 1.5f * f + r });
-                else Add(a, new Prim { Kind = Kind.Sphere, A = basePt, R = f + r });
+                if (conifer) Add(a, b, new Prim { Kind = Kind.TopCone, A = basePt, R = f + r, Lo = -0.9f * f - r, Hi = 1.5f * f + r });
+                else Add(a, b, new Prim { Kind = Kind.Sphere, A = basePt, R = f + r });
                 continue;
             }
-            Add(a, new Prim { Kind = Kind.Capsule, A = basePt, B = basePt + dir * br.Length * 0.92f, R = br.Thickness + r });
+            Add(a, b, new Prim { Kind = Kind.Capsule, A = basePt, B = basePt + dir * br.Length * 0.92f, R = br.Thickness + r });
             if (fs <= 0) continue;
             if (conifer)
             {
                 float len = br.Length * fs;
-                Add(a, new Prim
+                Add(a, b, new Prim
                 {
                     Kind = Kind.Tier, A = new Vector3(0, basePt.Y, 0), R = len + r,
                     Lo = -0.22f * len - r, Hi = 0.85f * len + r,
                     Angle = br.Angle, Half = Mathf.Pi / whorl * 1.08f,
                 });
             }
-            else Add(a, new Prim { Kind = Kind.Sphere, A = basePt + dir * br.Length * 0.85f, R = br.FoliageSize * fs + r });
+            else Add(a, b, new Prim { Kind = Kind.Sphere, A = basePt + dir * br.Length * 0.85f, R = br.FoliageSize * fs + r });
         }
         return Prims.Count > 0;
     }
 
-    private static void Add(Vector3 start, Prim p)
+    /// <summary>Keeps a shape only if its bounding sphere touches the camera line and the start isn't already inside it.</summary>
+    private static void Add(Vector3 start, Vector3 end, Prim p)
     {
+        if (p.Kind != Kind.Trunk)
+        {
+            var (c, radius) = Bounds(p);
+            if (DistToSegment(c, start, end) > radius) return;
+        }
         if (!Inside(p, start)) Prims.Add(p);
+    }
+
+    private static (Vector3 Center, float Radius) Bounds(in Prim p) => p.Kind switch
+    {
+        Kind.Sphere => (p.A, p.R),
+        Kind.Capsule => ((p.A + p.B) * 0.5f, p.A.DistanceTo(p.B) * 0.5f + p.R),
+        _ => (p.A + Vector3.Up * ((p.Lo + p.Hi) * 0.5f), Mathf.Sqrt(p.R * p.R + (p.Hi - p.Lo) * (p.Hi - p.Lo) * 0.25f)),
+    };
+
+    private static float DistToSegment(Vector3 p, Vector3 a, Vector3 b)
+    {
+        var ab = b - a;
+        float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(ab.LengthSquared(), 1e-6f), 0f, 1f);
+        return p.DistanceTo(a + ab * t);
     }
 
     private static float March(Vector3 a, Vector3 d, float length)

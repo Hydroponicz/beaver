@@ -1,0 +1,651 @@
+using System.Collections.Generic;
+using System.Linq;
+using Beaver.Core;
+using Beaver.Debugging;
+using Beaver.Input;
+using Beaver.Trees;
+using Godot;
+
+namespace Beaver.Vehicles;
+
+/// <summary>
+/// The skidder: a log tractor with a winch on a rear arch (placeholder boxes until a Meshy model).
+///
+/// Driving is a raycast vehicle on a RigidBody3D, tuned for feel rather than realism: four spring/damper
+/// wheels with anti-roll bars, tyre grip inside a friction circle, tyre forces applied near the centre of
+/// mass so it leans but rarely rolls, speed-sensitive steering on both axles (like the articulated frame of
+/// a real skidder, so it turns tight), a parking brake that holds it on slopes, and a righting assist in the air.
+/// Every number is a skidder.* console variable.
+///
+/// Winch: each hooked log hangs on its own cable from the fairlead on the arch. Cables only pull (they go
+/// slack), the pull acts on the skidder too (a heavy load slows you), and reeling in lifts the log's end up
+/// to the arch so it drags on its tail with less friction, like the real thing.
+/// Physics runs on the machine that simulates the vehicle (the driver's in co-op); the sim holds the pose and hooks.
+/// </summary>
+public partial class Skidder : RigidBody3D
+{
+    // ---- driving
+    private static readonly CVar<float> MassKg = new CVar<float>("skidder.mass", 7000f, "Skidder mass (kg). Heavier = logs tug it less").WithRange(500f, 50000f);
+    private static readonly CVar<float> Engine = new CVar<float>("skidder.engine", 46000f, "Engine force at the wheels (N), all four driven").WithRange(0f, 500000f);
+    private static readonly CVar<float> ReverseEngine = new CVar<float>("skidder.reverse_engine", 0.65f, "Reverse force as a share of skidder.engine").WithRange(0f, 2f);
+    private static readonly CVar<float> TopSpeed = new CVar<float>("skidder.top_speed", 10f, "Top speed forward (m/s; 10 = 36 km/h)").WithRange(0.5f, 60f);
+    private static readonly CVar<float> ReverseSpeed = new CVar<float>("skidder.reverse_speed", 4.5f, "Top speed in reverse (m/s)").WithRange(0.5f, 30f);
+    private static readonly CVar<float> PowerCurve = new CVar<float>("skidder.power_curve", 3f, "How long full power lasts as you near top speed (higher = punchier until close to top)").WithRange(0.5f, 10f);
+    private static readonly CVar<float> BrakeForce = new CVar<float>("skidder.brake", 70000f, "Brake force (N)").WithRange(0f, 1000000f);
+    private static readonly CVar<float> Coast = new CVar<float>("skidder.coast", 0.07f, "Slowing off the gas (engine braking + rolling), as a share of weight").WithRange(0f, 1f);
+    private static readonly CVar<float> HoldSpeed = new CVar<float>("skidder.hold_speed", 0.6f, "Below this speed with no gas, the parking brake holds it (m/s)").WithRange(0f, 5f);
+    private static readonly CVar<float> Grip = new CVar<float>("skidder.grip", 1.1f, "Tyre grip (friction coefficient). Lower = slides more").WithRange(0.05f, 5f);
+    private static readonly CVar<float> SideStiffness = new CVar<float>("skidder.side_stiffness", 0.55f, "How hard tyres resist sliding sideways (share of slide stopped per physics frame)").WithRange(0.01f, 1f);
+    private static readonly CVar<float> HandbrakeGrip = new CVar<float>("skidder.handbrake_grip", 0.35f, "Rear sideways grip while the handbrake is on (slides the tail)").WithRange(0f, 1f);
+    private static readonly CVar<float> SteerLow = new CVar<float>("skidder.steer", 30f, "Steering angle at low speed (degrees, each axle)").WithRange(1f, 60f);
+    private static readonly CVar<float> SteerFast = new CVar<float>("skidder.steer_fast", 11f, "Steering angle at top speed (degrees)").WithRange(1f, 60f);
+    private static readonly CVar<float> SteerRate = new CVar<float>("skidder.steer_rate", 2.6f, "How fast the wheel turns toward full lock (lock per second)").WithRange(0.1f, 50f);
+    private static readonly CVar<float> SteerReturn = new CVar<float>("skidder.steer_return", 4.5f, "How fast steering centres when you let go").WithRange(0.1f, 50f);
+    private static readonly CVar<float> RearSteer = new CVar<float>("skidder.rear_steer", 0.75f, "Rear wheels steer the other way by this share (articulated feel: tighter turns)").WithRange(0f, 1f);
+    private static readonly CVar<float> RearSteerFade = new CVar<float>("skidder.rear_steer_fade", 0.6f, "Rear steering fades to a fifth by this share of top speed").WithRange(0.05f, 2f);
+    private static readonly CVar<float> Spring = new CVar<float>("skidder.spring", 120000f, "Suspension stiffness per wheel (N/m)").WithRange(1000f, 2000000f);
+    private static readonly CVar<float> Damp = new CVar<float>("skidder.damp", 9000f, "Suspension damping, compressing (N per m/s)").WithRange(0f, 500000f);
+    private static readonly CVar<float> Rebound = new CVar<float>("skidder.rebound", 13000f, "Suspension damping, extending (N per m/s)").WithRange(0f, 500000f);
+    private static readonly CVar<float> Travel = new CVar<float>("skidder.travel", 0.45f, "Suspension travel (m)").WithRange(0.05f, 2f);
+    private static readonly CVar<float> AntiRoll = new CVar<float>("skidder.antiroll", 60000f, "Anti-roll bar stiffness (N/m): less body lean in turns").WithRange(0f, 2000000f);
+    private static readonly CVar<float> RollCenter = new CVar<float>("skidder.roll_center", 0.75f, "Tyre forces act this far above the ground (m). Higher = less lean and rollover").WithRange(0f, 3f);
+    private static readonly CVar<float> GravityMult = new CVar<float>("skidder.gravity", 1.4f, "Gravity multiplier (feels heavier, less floaty over bumps)").WithRange(0.1f, 5f);
+    private static readonly CVar<float> ComHeight = new CVar<float>("skidder.com_height", 0.1f, "Centre of mass height above the axles (m). Lower = harder to roll").WithRange(-2f, 3f);
+    private static readonly CVar<float> AirRighting = new CVar<float>("skidder.air_righting", 2.5f, "In the air, how strongly it levels itself for the landing").WithRange(0f, 50f);
+    private static readonly CVar<float> FlipHold = new CVar<float>("skidder.flip_hold", 1.0f, "Hold the handbrake this long (s) while on its side or roof to set it back on its wheels").WithRange(0f, 10f);
+    private static readonly CVar<float> Volume = new CVar<float>("skidder.volume", -6f, "Engine volume (dB)").WithRange(-60f, 12f);
+
+    // ---- winch
+    private static readonly CVar<float> CableStiffness = new CVar<float>("winch.stiffness", 120000f, "Cable stiffness (N per m of stretch)").WithRange(100f, 5000000f);
+    private static readonly CVar<float> CableDamping = new CVar<float>("winch.damping", 9000f, "Cable damping (N per m/s)").WithRange(0f, 500000f);
+    private static readonly CVar<float> CableMax = new CVar<float>("winch.max_force", 150000f, "Strongest a cable pulls (N) before the log or skidder has to give").WithRange(100f, 5000000f);
+    private static readonly CVar<float> MinCable = new CVar<float>("winch.min", 0.5f, "Shortest cable when fully reeled in (m): the log's end hangs this far below the arch").WithRange(0.05f, 5f);
+    private static readonly CVar<float> SkidFriction = new CVar<float>("winch.skid_friction", 0.45f, "Friction of a log on the winch (lying logs: 0.9)").WithRange(0f, 2f);
+    private static readonly CVar<float> ReleaseHold = new CVar<float>("winch.release_hold", 0.6f, "Hold this long (s) to drop every log off the winch").WithRange(0f, 5f);
+    private static readonly CVar<float> CableThickness = new CVar<float>("winch.thickness", 0.025f, "Cable radius (visual, m)").WithRange(0.005f, 0.2f);
+
+    /// <summary>Wheel radius (m) and where the wheels hang (local, at full droop).</summary>
+    public const float WheelRadius = 0.72f;
+    private static readonly Vector3[] Mounts =
+    {
+        new(-1.2f, 0f, -1.55f), new(1.2f, 0f, -1.55f), // front left, right (front = -Z)
+        new(-1.2f, 0f, 1.45f), new(1.2f, 0f, 1.45f),   // rear
+    };
+    /// <summary>Where the winch cable leaves the arch (local).</summary>
+    public static readonly Vector3 Fairlead = new(0f, 2.05f, 2.75f);
+    /// <summary>Driver's seat (local): where the player sits and the cab camera looks from.</summary>
+    public static readonly Vector3 Seat = new(0f, 1.0f, 0.05f);
+    public static readonly Vector3 Eye = new(0f, 2.25f, -0.05f);
+
+    private sealed class Wheel
+    {
+        public Vector3 Mount;
+        public bool Front, Left;
+        public float Comp, PrevComp, Spin;
+        public bool Grounded;
+        public Vector3 Point, Normal;
+        public Node3D Pivot = null!;
+        public MeshInstance3D Tyre = null!;
+    }
+
+    private sealed class Cable
+    {
+        public int TreeId, PieceStart;
+        public TreePiece Log = null!;
+        public Vector3 Local;
+        public float Length;
+        public float Tension;
+        public PhysicsMaterial? SavedMaterial;
+    }
+
+    public int VehicleId { get; private set; }
+    /// <summary>The local player is at the wheel: read the controls.</summary>
+    public bool Driven { get; set; }
+
+    private readonly Wheel[] _wheels = new Wheel[4];
+    private readonly List<Cable> _cables = new();
+    private float _throttle, _brake, _steerInput, _steer, _steerAngle, _rearSteer;
+    private bool _handbrake;
+    private float _flipTimer, _releaseTimer = -1f;
+    private int _reel; // +1 in, -1 out
+    private float _gravity;
+    private AudioStreamPlayer3D _engine = null!;
+    private MeshInstance3D _cableMesh = null!;
+    private ImmediateMesh _cableImm = null!;
+    private Godot.Collections.Array<Rid> _rayExclude = new();
+
+    // Scripted controls (console, smoke tests): override the pad for a while.
+    private float _scriptLeft, _scriptThrottle, _scriptSteer;
+
+    public float ForwardSpeed => LinearVelocity.Dot(-GlobalBasis.Z);
+    public float Throttle => _throttle;
+    public int GroundedWheels => _wheels.Count(w => w.Grounded);
+    public bool Upright => GlobalBasis.Y.Dot(Vector3.Up) > 0.35f;
+    public bool Flipped => !Upright;
+    public float FlipProgress => FlipHold.Value <= 0 ? 1f : Mathf.Clamp(_flipTimer / FlipHold.Value, 0f, 1f);
+    public int CableCount => _cables.Count;
+    public float ReleaseProgress => _releaseTimer < 0 ? 0f : Mathf.Clamp(_releaseTimer / Mathf.Max(0.01f, ReleaseHold.Value), 0f, 1f);
+    public IEnumerable<TreePiece> HookedLogs => _cables.Select(c => c.Log);
+    public bool IsHooked(TreePiece log) => _cables.Any(c => c.Log == log);
+    /// <summary>Total mass on the winch.</summary>
+    public float LoadMass => _cables.Sum(c => c.Log.Mass);
+    public float MaxTension => _cables.Count == 0 ? 0f : _cables.Max(c => c.Tension);
+    /// <summary>Winch stalls: it can't reel in against more than this.</summary>
+    public float WinchPull => Game.Instance.Sim.State.Vehicles.Find(v => v.Id == VehicleId) is { } v ? Beaver.Sim.VehicleDb.WinchPull(Game.Instance.Sim.State, v) : 30000f;
+    public float WinchLength => Game.Instance.Sim.State.Vehicles.Find(v => v.Id == VehicleId) is { } v ? Beaver.Sim.VehicleDb.WinchLength(Game.Instance.Sim.State, v) : 10f;
+    private float WinchSpeed => Beaver.Sim.VehicleDb.Get("skidder")?.WinchSpeed ?? 1.5f;
+    public bool Stalled => _reel > 0 && MaxTension >= WinchPull * 0.98f;
+
+    public Vector3 SeatGlobal => ToGlobal(Seat);
+    public Vector3 FairleadGlobal => ToGlobal(Fairlead);
+
+    public void Init(Beaver.Sim.Vehicle v)
+    {
+        VehicleId = v.Id;
+        Name = $"Skidder{v.Id}";
+        AddToGroup("vehicles");
+        GlobalTransform = PoseOf(v);
+    }
+
+    public static Transform3D PoseOf(Beaver.Sim.Vehicle v) =>
+        new(new Basis(new Quaternion(v.Qx, v.Qy, v.Qz, v.Qw).Normalized()), new Vector3(v.X, v.Y, v.Z));
+
+    public override void _Ready()
+    {
+        _gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity").AsDouble();
+        CollisionLayer = Layers.Vehicles;
+        CollisionMask = Layers.World | Layers.Trees | Layers.Vehicles; // not the player: a character is an immovable wall to it. Walking into its path knocks you down instead (Knockdown)
+        CenterOfMassMode = CenterOfMassModeEnum.Custom;
+        ApplyTuning();
+        MassKg.Changed += ApplyTuning;
+        ComHeight.Changed += ApplyTuning;
+        GravityMult.Changed += ApplyTuning;
+        ContinuousCd = true;
+        CanSleep = true;
+        AngularDamp = 0.6f;
+        LinearDamp = 0.02f;
+        PhysicsMaterialOverride = new PhysicsMaterial { Friction = 0.15f, Bounce = 0f }; // slippery body: glances off trunks instead of sticking to them
+
+        BuildBody();
+        _rayExclude.Add(GetRid());
+
+        _engine = new AudioStreamPlayer3D
+        {
+            Name = "Engine", Stream = Beaver.Fx.SynthSounds.EngineLoop, VolumeDb = Volume.Value, UnitSize = 8f, MaxDistance = 90f,
+            Position = new Vector3(0, 1.3f, -1.6f), PitchScale = 0.45f,
+        };
+        AddChild(_engine);
+
+        _cableImm = new ImmediateMesh();
+        // Under a plain Node so it's drawn in world space.
+        var holder = new Node { Name = "CableHolder" };
+        AddChild(holder);
+        _cableMesh = new MeshInstance3D
+        {
+            Name = "Cable", Mesh = _cableImm,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("3A3A3D"), Metallic = 0.6f, Roughness = 0.5f, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
+        };
+        holder.AddChild(_cableMesh);
+        if (TreeManager.Instance != null) TreeManager.Instance.PieceRemoved += OnPieceRemoved;
+    }
+
+    public override void _ExitTree()
+    {
+        MassKg.Changed -= ApplyTuning;
+        ComHeight.Changed -= ApplyTuning;
+        GravityMult.Changed -= ApplyTuning;
+        if (TreeManager.Instance != null) TreeManager.Instance.PieceRemoved -= OnPieceRemoved;
+        foreach (var c in _cables.ToList()) DropCable(c);
+    }
+
+    private void ApplyTuning()
+    {
+        Mass = MassKg.Value;
+        CenterOfMass = new Vector3(0, ComHeight.Value, 0);
+        GravityScale = GravityMult.Value;
+    }
+
+    // ------------------------------------------------------------------ placeholder model
+
+    private void BuildBody()
+    {
+        var paint = new StandardMaterial3D { AlbedoColor = new Color("C8452B"), Roughness = 0.7f };
+        var frame = new StandardMaterial3D { AlbedoColor = new Color("2E3033"), Roughness = 0.8f, Metallic = 0.3f };
+        var glass = new StandardMaterial3D { AlbedoColor = new Color(0.62f, 0.78f, 0.84f, 0.45f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.1f };
+        var steel = new StandardMaterial3D { AlbedoColor = new Color("8A8D91"), Roughness = 0.4f, Metallic = 0.7f };
+
+        // Collision: chassis, hood, cab, blade. Wheels are rays.
+        AddBox("Chassis", new Vector3(2.0f, 0.75f, 5.1f), new Vector3(0, 0.35f, 0.05f), frame, collide: true);
+        AddBox("Hood", new Vector3(1.55f, 0.75f, 1.9f), new Vector3(0, 1.1f, -1.45f), paint, collide: true);
+        AddBox("CabBase", new Vector3(1.7f, 0.5f, 1.7f), new Vector3(0, 0.97f, 0.15f), paint, collide: false);
+        AddBox("Cab", new Vector3(1.6f, 1.35f, 1.6f), new Vector3(0, 1.85f, 0.15f), null, collide: true, visible: false);
+        AddBox("Roof", new Vector3(1.8f, 0.1f, 1.8f), new Vector3(0, 2.55f, 0.15f), paint, collide: false);
+        foreach (var (x, z) in new[] { (-0.75f, -0.6f), (0.75f, -0.6f), (-0.75f, 0.9f), (0.75f, 0.9f) })
+            AddBox("Post", new Vector3(0.1f, 1.35f, 0.1f), new Vector3(x, 1.85f, z), frame, collide: false);
+        AddBox("Glass", new Vector3(1.5f, 1.25f, 1.5f), new Vector3(0, 1.85f, 0.15f), glass, collide: false, shadows: false);
+        AddBox("Exhaust", new Vector3(0.12f, 0.9f, 0.12f), new Vector3(0.55f, 1.85f, -1.9f), frame, collide: false);
+        AddBox("Grille", new Vector3(1.4f, 0.55f, 0.06f), new Vector3(0, 1.05f, -2.42f), frame, collide: false);
+        // Blade (pushes logs and dirt), on two arms.
+        AddBox("Blade", new Vector3(2.8f, 0.75f, 0.16f), new Vector3(0, 0.15f, -2.95f), steel, collide: true);
+        foreach (float x in new[] { -0.7f, 0.7f })
+            AddBox("BladeArm", new Vector3(0.14f, 0.14f, 0.7f), new Vector3(x, 0.3f, -2.55f), frame, collide: false);
+        // Rear arch with the winch drum and fairlead.
+        foreach (float x in new[] { -0.85f, 0.85f })
+            AddBox("ArchPost", new Vector3(0.16f, 1.7f, 0.16f), new Vector3(x, 1.4f, 2.45f), paint, collide: false);
+        AddBox("ArchTop", new Vector3(1.86f, 0.22f, 0.3f), new Vector3(0, 2.25f, 2.5f), paint, collide: false);
+        var drum = new MeshInstance3D { Name = "Drum", Mesh = new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.22f, Height = 1.2f }, Position = new Vector3(0, 0.95f, 2.2f), RotationDegrees = new Vector3(0, 0, 90), MaterialOverride = frame };
+        AddChild(drum);
+        var lead = new MeshInstance3D { Name = "Fairlead", Mesh = new TorusMesh { InnerRadius = 0.08f, OuterRadius = 0.16f }, Position = Fairlead + new Vector3(0, 0.05f, -0.1f), RotationDegrees = new Vector3(90, 0, 0), MaterialOverride = steel };
+        AddChild(lead);
+
+        var tyre = new StandardMaterial3D { AlbedoColor = new Color("1E1E20"), Roughness = 1f };
+        var hub = new StandardMaterial3D { AlbedoColor = new Color("D9A441"), Roughness = 0.6f };
+        for (int i = 0; i < 4; i++)
+        {
+            var w = new Wheel { Mount = Mounts[i], Front = i < 2, Left = i % 2 == 0 };
+            w.Pivot = new Node3D { Name = $"Wheel{i}", Position = w.Mount + Vector3.Down * Travel.Value };
+            AddChild(w.Pivot);
+            w.Tyre = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = WheelRadius, BottomRadius = WheelRadius, Height = 0.62f, RadialSegments = 14 }, MaterialOverride = tyre };
+            w.Pivot.AddChild(w.Tyre);
+            // Lugs and a hub so you can see the wheel turn.
+            for (int k = 0; k < 7; k++)
+            {
+                float a = Mathf.Tau * k / 7f;
+                w.Tyre.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.64f, 0.14f) },
+                    Position = new Vector3(Mathf.Cos(a) * WheelRadius, 0, Mathf.Sin(a) * WheelRadius),
+                    Rotation = new Vector3(0, -a, 0),
+                    MaterialOverride = tyre,
+                });
+            }
+            w.Tyre.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.32f, BottomRadius = 0.32f, Height = 0.64f, RadialSegments = 8 }, MaterialOverride = hub });
+            _wheels[i] = w;
+        }
+    }
+
+    private void AddBox(string name, Vector3 size, Vector3 pos, Material? mat, bool collide, bool visible = true, bool shadows = true)
+    {
+        if (visible)
+            AddChild(new MeshInstance3D
+            {
+                Name = name, Mesh = new BoxMesh { Size = size }, Position = pos, MaterialOverride = mat,
+                CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+        if (collide) AddChild(new CollisionShape3D { Name = name + "Shape", Shape = new BoxShape3D { Size = size }, Position = pos });
+    }
+
+    // ------------------------------------------------------------------ input
+
+    /// <summary>Drive by script for a while (console/tests): throttle -1..1 (negative = reverse), steer -1..1 (right +).</summary>
+    public void Script(float throttle, float steer, float seconds)
+    {
+        _scriptThrottle = throttle;
+        _scriptSteer = steer;
+        _scriptLeft = seconds;
+        Sleeping = false;
+    }
+
+    private void ReadInput(float dt)
+    {
+        _reel = 0;
+        if (_scriptLeft > 0)
+        {
+            _scriptLeft -= dt;
+            _throttle = Mathf.Max(0f, _scriptThrottle);
+            _brake = Mathf.Max(0f, -_scriptThrottle);
+            _steerInput = _scriptSteer;
+            _handbrake = false;
+            return;
+        }
+        bool live = Driven && !Game.Instance.GameplayInputBlocked;
+        _throttle = live ? Godot.Input.GetActionStrength(Actions.Throttle) : 0f;
+        _brake = live ? Godot.Input.GetActionStrength(Actions.Brake) : 0f;
+        _steerInput = live ? Godot.Input.GetAxis(Actions.SteerLeft, Actions.SteerRight) : 0f;
+        _handbrake = live && Godot.Input.IsActionPressed(Actions.Handbrake);
+        if (live && Godot.Input.IsActionPressed(Actions.WinchIn)) _reel = 1;
+        else if (live && Godot.Input.IsActionPressed(Actions.WinchOut)) _reel = -1;
+
+        if (live && _cables.Count > 0 && Godot.Input.IsActionPressed(Actions.WinchRelease))
+        {
+            _releaseTimer = _releaseTimer < 0 ? dt : _releaseTimer + dt;
+            if (_releaseTimer >= ReleaseHold.Value)
+            {
+                _releaseTimer = -1f;
+                Game.Instance.Sim.Execute(new Beaver.Sim.UnhookLogCommand(VehicleId));
+                Game.Instance.PumpSimEvents();
+            }
+        }
+        else _releaseTimer = -1f;
+    }
+
+    /// <summary>Reel in (+1) or out (-1) from a script (console), until the next frame's input.</summary>
+    public void ScriptReel(int dir) => _scriptReel = dir;
+    private int _scriptReel;
+
+    // ------------------------------------------------------------------ physics
+
+    public override void _PhysicsProcess(double delta)
+    {
+        using var _ = Profiler.Measure("Vehicles.Physics");
+        float dt = (float)delta;
+        ReadInput(dt);
+        if (_scriptReel != 0) _reel = _scriptReel;
+        bool wantsToMove = _throttle > 0.01f || _brake > 0.01f || Mathf.Abs(_steerInput) > 0.01f || _reel != 0 || _cables.Count > 0;
+        if (wantsToMove) Sleeping = false;
+        if (Sleeping) { UpdateEngineSound(dt); return; }
+
+        var basis = GlobalBasis;
+        Vector3 up = basis.Y, fwd = -basis.Z;
+        Vector3 com = ToGlobal(CenterOfMass);
+        float fwdSpeed = LinearVelocity.Dot(fwd);
+
+        // Steering: ramps toward the stick, centres faster, and narrows with speed.
+        float rate = Mathf.Abs(_steerInput) < Mathf.Abs(_steer) || Mathf.Sign(_steerInput) != Mathf.Sign(_steer) ? SteerReturn.Value : SteerRate.Value;
+        _steer = Mathf.MoveToward(_steer, _steerInput, rate * dt);
+        float maxAngle = Mathf.Lerp(SteerLow.Value, SteerFast.Value, Mathf.Clamp(Mathf.Abs(fwdSpeed) / TopSpeed.Value, 0f, 1f));
+        _steerAngle = -_steer * Mathf.DegToRad(maxAngle);
+        // Rear steering is for tight turns at crawling speed; at speed it fades out so the skidder stays calm.
+        _rearSteer = RearSteer.Value * (1f - Mathf.Clamp(Mathf.Abs(fwdSpeed) / (TopSpeed.Value * RearSteerFade.Value), 0f, 1f) * 0.8f);
+
+        // Gas forward, brake then reverse with the brake (and the reverse of that).
+        float drive = 0f, brake = 0f;
+        if (_throttle > 0.01f) { if (fwdSpeed < -0.6f) brake = _throttle; else drive = _throttle; }
+        if (_brake > 0.01f) { if (fwdSpeed > 0.6f) brake = Mathf.Max(brake, _brake); else if (drive == 0f) drive = -_brake; }
+        float engineForce = 0f;
+        if (drive > 0f)
+            engineForce = Engine.Value * drive * Mathf.Clamp(1f - Mathf.Pow(Mathf.Max(0f, fwdSpeed) / TopSpeed.Value, PowerCurve.Value), 0f, 1f);
+        else if (drive < 0f)
+            engineForce = -Engine.Value * ReverseEngine.Value * -drive * Mathf.Clamp(1f - Mathf.Pow(Mathf.Max(0f, -fwdSpeed) / ReverseSpeed.Value, PowerCurve.Value), 0f, 1f);
+
+        // Pass 1: suspension rays.
+        var space = GetWorld3D().DirectSpaceState;
+        float len = Travel.Value + WheelRadius;
+        int grounded = 0;
+        foreach (var w in _wheels)
+        {
+            Vector3 mount = ToGlobal(w.Mount);
+            var query = PhysicsRayQueryParameters3D.Create(mount, mount - up * len, Layers.World | Layers.Trees, _rayExclude);
+            var hit = space.IntersectRay(query);
+            w.PrevComp = w.Comp;
+            if (hit.Count > 0)
+            {
+                w.Point = hit["position"].AsVector3();
+                w.Normal = hit["normal"].AsVector3();
+                w.Comp = len - mount.DistanceTo(w.Point);
+                w.Grounded = true;
+                grounded++;
+            }
+            else { w.Comp = 0f; w.Grounded = false; }
+        }
+
+        // Pass 2: suspension + tyre forces.
+        float share = Mass / 4f;
+        float weightShare = Mass * _gravity * GravityMult.Value / 4f;
+        bool holding = drive == 0f && Mathf.Abs(fwdSpeed) < HoldSpeed.Value && !_handbrake;
+        for (int i = 0; i < 4; i++)
+        {
+            var w = _wheels[i];
+            if (!w.Grounded) continue;
+            float compVel = (w.Comp - w.PrevComp) / dt;
+            float spring = Spring.Value * w.Comp + (compVel > 0 ? Damp.Value : Rebound.Value) * compVel;
+            if (w.Comp > Travel.Value) spring += Spring.Value * 6f * (w.Comp - Travel.Value); // bump stop
+            // Anti-roll: the bar pushes the more compressed side up and the other side down.
+            var other = _wheels[i ^ 1];
+            if (other.Grounded) spring += (w.Comp - other.Comp) * AntiRoll.Value;
+            spring = Mathf.Max(0f, spring);
+            if (Driven && compVel > 2.2f) Bump(compVel);
+
+            float angle = w.Front ? _steerAngle : -_steerAngle * _rearSteer;
+            Vector3 heading = fwd.Rotated(up, angle);
+            Vector3 n = w.Normal;
+            Vector3 f = (heading - n * heading.Dot(n)).Normalized();
+            Vector3 side = n.Cross(f).Normalized();
+            Vector3 pointVel = LinearVelocity + AngularVelocity.Cross(w.Point - com);
+            float vLat = pointVel.Dot(side), vLong = pointVel.Dot(f);
+
+            float lat = -vLat * share / dt * SideStiffness.Value;
+            float lon;
+            bool rearLocked = _handbrake && !w.Front;
+            if (rearLocked) lat *= HandbrakeGrip.Value;
+            if (holding || rearLocked)
+                lon = -vLong * share / dt * (holding ? 0.5f : 0.35f);         // parking brake / locked rear
+            else
+            {
+                lon = engineForce / Mathf.Max(1, grounded);
+                if (brake > 0f) lon -= Mathf.Sign(vLong) * Mathf.Min(BrakeForce.Value * brake / 4f, Mathf.Abs(vLong) * share / dt);
+                if (drive == 0f) lon -= Mathf.Sign(vLong) * Mathf.Min(Coast.Value * weightShare, Mathf.Abs(vLong) * share / dt * 0.5f);
+            }
+            // Friction circle: grip is limited by how hard the tyre is pressed down.
+            float limit = Grip.Value * Mathf.Max(spring, 0f);
+            var tyre = new Vector2(lat, lon);
+            if (tyre.Length() > limit && tyre.Length() > 0) tyre = tyre.Normalized() * limit;
+
+            Vector3 at = w.Point + up * RollCenter.Value;
+            ApplyForce(up * spring, w.Point - GlobalPosition);
+            ApplyForce(side * tyre.X + f * tyre.Y, at - GlobalPosition);
+            w.Spin += vLong / WheelRadius * dt;
+        }
+
+        // In the air: level out for the landing.
+        if (grounded == 0 && AirRighting.Value > 0f)
+        {
+            var axis = up.Cross(Vector3.Up);
+            ApplyTorque(axis * AirRighting.Value * Mass * 4f - AngularVelocity * Mass * 0.5f);
+        }
+
+        // On its side or roof: hold the handbrake to set it back on its wheels.
+        if (!Upright && LinearVelocity.Length() < 2f)
+        {
+            _flipTimer = _handbrake ? _flipTimer + dt : 0f;
+            if (_flipTimer >= FlipHold.Value && FlipHold.Value >= 0f) { Unflip(); _flipTimer = 0f; }
+        }
+        else _flipTimer = 0f;
+
+        WinchPhysics(dt);
+        UpdateWheelVisuals();
+        UpdateEngineSound(dt);
+    }
+
+    private ulong _lastBumpMs;
+    private void Bump(float compVel)
+    {
+        ulong now = Time.GetTicksMsec();
+        if (now - _lastBumpMs < 250) return;
+        _lastBumpMs = now;
+        float k = Mathf.Clamp((compVel - 2.2f) / 5f, 0.1f, 1f);
+        Rumble.Play(0.3f * k, 0.6f * k, 0.18f);
+        Beaver.Player.CameraRig.Current?.AddTrauma(0.25f * k);
+    }
+
+    /// <summary>Back on its wheels, facing the way it was heading, a little above the ground.</summary>
+    public void Unflip()
+    {
+        var fwd = -GlobalBasis.Z;
+        fwd.Y = 0;
+        if (fwd.LengthSquared() < 1e-3f) fwd = GlobalBasis.Y with { Y = 0 };
+        if (fwd.LengthSquared() < 1e-3f) fwd = Vector3.Forward;
+        float yaw = Mathf.Atan2(-fwd.X, -fwd.Z);
+        var p = GlobalPosition;
+        float ground = Game.Instance.Sim.World.Height(p.X, p.Z);
+        Teleport(new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(p.X, Mathf.Max(p.Y, ground) + 1.6f, p.Z)));
+    }
+
+    public void Teleport(Transform3D t)
+    {
+        GlobalTransform = t;
+        LinearVelocity = Vector3.Zero;
+        AngularVelocity = Vector3.Zero;
+        foreach (var w in _wheels) { w.Comp = 0; w.PrevComp = 0; }
+        ResetPhysicsInterpolation();
+        Sleeping = false;
+    }
+
+    private void UpdateWheelVisuals()
+    {
+        foreach (var w in _wheels)
+        {
+            float drop = w.Grounded ? Travel.Value - w.Comp : Travel.Value;
+            w.Pivot.Position = w.Mount + Vector3.Down * Mathf.Max(drop, -0.1f);
+            float angle = w.Front ? _steerAngle : -_steerAngle * _rearSteer;
+            // Cylinder axis is Y: lay it on its side (axle along X), then spin about the axle.
+            w.Pivot.Basis = new Basis(Vector3.Up, angle);
+            w.Tyre.Basis = new Basis(Vector3.Right, -w.Spin) * new Basis(Vector3.Back, Mathf.Pi / 2f);
+        }
+    }
+
+    private void UpdateEngineSound(float dt)
+    {
+        bool on = Driven || _scriptLeft > 0;
+        if (on && !_engine.Playing) _engine.Play();
+        else if (!on && _engine.Playing) _engine.Stop();
+        if (!on) return;
+        float speed01 = Mathf.Clamp(Mathf.Abs(ForwardSpeed) / TopSpeed.Value, 0f, 1f);
+        float load = Mathf.Max(_throttle, _brake) + (_reel > 0 ? 0.5f : 0f);
+        float pitch = 0.42f + speed01 * 0.55f + load * 0.18f;
+        _engine.PitchScale = Mathf.Lerp(_engine.PitchScale, pitch, 1f - Mathf.Exp(-6f * dt));
+        _engine.VolumeDb = Volume.Value - 6f + load * 6f;
+    }
+
+    // ------------------------------------------------------------------ winch
+
+    /// <summary>Match the cables to the sim's hooks (new hooks get a cable just longer than the distance; gone ones drop).</summary>
+    public void SyncCables(Beaver.Sim.Vehicle v)
+    {
+        foreach (var c in _cables.ToList())
+            if (!IsInstanceValid(c.Log) || !v.Hooks.Any(h => h.TreeId == c.TreeId && h.PieceStart == c.PieceStart)) DropCable(c);
+        foreach (var h in v.Hooks)
+        {
+            if (_cables.Any(c => c.TreeId == h.TreeId && c.PieceStart == h.PieceStart)) continue;
+            var log = TreeManager.Instance?.PieceOf(h.TreeId, h.PieceStart);
+            if (log == null || !IsInstanceValid(log)) continue; // not built yet; tried again next frame
+            var local = new Vector3(h.X, h.Y, h.Z);
+            var c = new Cable
+            {
+                TreeId = h.TreeId, PieceStart = h.PieceStart, Log = log, Local = local,
+                Length = Mathf.Min(FairleadGlobal.DistanceTo(log.ToGlobal(local)) + 0.4f, WinchLength),
+                SavedMaterial = log.PhysicsMaterialOverride,
+            };
+            log.PhysicsMaterialOverride = new PhysicsMaterial { Friction = SkidFriction.Value, Bounce = c.SavedMaterial?.Bounce ?? 0.05f };
+            log.AddCollisionExceptionWith(this); // the load rides up against the arch without fighting the chassis
+            if (TreeManager.Instance?.View(log.TreeId) is { } stump) log.AddCollisionExceptionWith(stump.Body);
+            log.Sleeping = false;
+            _rayExclude.Add(log.GetRid());
+            _cables.Add(c);
+        }
+        _cableMesh.Visible = _cables.Count > 0;
+        if (_cables.Count == 0) _cableImm.ClearSurfaces();
+    }
+
+    /// <summary>True if every hook in the sim has its cable (a log may not have been built yet after loading).</summary>
+    public bool CablesMatch(Beaver.Sim.Vehicle v) => v.Hooks.Count == _cables.Count;
+
+    private void DropCable(Cable c)
+    {
+        _cables.Remove(c);
+        if (IsInstanceValid(c.Log))
+        {
+            if (c.SavedMaterial != null) c.Log.PhysicsMaterialOverride = c.SavedMaterial;
+            c.Log.RemoveCollisionExceptionWith(this);
+            _rayExclude.Remove(c.Log.GetRid());
+        }
+    }
+
+    private void OnPieceRemoved(TreePiece piece)
+    {
+        var c = _cables.Find(x => x.Log == piece);
+        if (c != null) DropCable(c);
+    }
+
+    private void WinchPhysics(float dt)
+    {
+        if (_cables.Count == 0) return;
+        Vector3 lead = FairleadGlobal;
+        Vector3 leadVel = LinearVelocity + AngularVelocity.Cross(lead - ToGlobal(CenterOfMass));
+        float pull = WinchPull, maxLen = WinchLength;
+        foreach (var c in _cables.ToList())
+        {
+            if (!IsInstanceValid(c.Log)) { DropCable(c); continue; }
+            var log = c.Log;
+            Vector3 grab = log.ToGlobal(c.Local);
+            Vector3 toLead = lead - grab;
+            float dist = toLead.Length();
+            float stretch = dist - c.Length;
+            c.Tension = 0f;
+            if (stretch > 0f && dist > 1e-4f)
+            {
+                Vector3 dir = toLead / dist;
+                Vector3 grabVel = log.LinearVelocity + log.AngularVelocity.Cross(grab - log.ToGlobal(log.CenterOfMass));
+                float separating = (leadVel - grabVel).Dot(dir);
+                c.Tension = Mathf.Clamp(stretch * CableStiffness.Value + separating * CableDamping.Value, 0f, CableMax.Value);
+                log.Sleeping = false;
+                log.ApplyForce(dir * c.Tension, grab - log.GlobalPosition);
+                ApplyForce(-dir * c.Tension, lead - GlobalPosition);
+            }
+            // Reeling: shorten while the winch can still beat the pull; pay out freely.
+            if (_reel > 0 && c.Tension < pull) c.Length = Mathf.Max(MinCable.Value, Mathf.Min(c.Length, dist + 0.3f) - WinchSpeed * dt);
+            else if (_reel < 0) c.Length = Mathf.Min(maxLen, c.Length + WinchSpeed * 1.5f * dt);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_cables.Count > 0) DrawCables();
+    }
+
+    private void DrawCables()
+    {
+        _cableImm.ClearSurfaces();
+        _cableImm.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        Vector3 a = GetGlobalTransformInterpolated() * Fairlead;
+        foreach (var c in _cables)
+            if (IsInstanceValid(c.Log)) Tube(a, c.Log.GetGlobalTransformInterpolated() * c.Local, c.Length);
+        _cableImm.SurfaceEnd();
+    }
+
+    private void Tube(Vector3 a, Vector3 b, float length)
+    {
+        float d = a.DistanceTo(b);
+        float sag = d < length ? 0.5f * Mathf.Sqrt(length * length - d * d) : 0f;
+        const int segments = 12, sides = 4;
+        float r = CableThickness.Value;
+        var pts = new Vector3[segments + 1];
+        for (int i = 0; i <= segments; i++)
+        {
+            float t = (float)i / segments;
+            pts[i] = a.Lerp(b, t) + Vector3.Down * (sag * 4f * t * (1f - t));
+        }
+        for (int i = 0; i < segments; i++)
+        {
+            Vector3 p0 = pts[i], p1 = pts[i + 1];
+            Vector3 axis = (p1 - p0).Normalized();
+            Vector3 s = axis.Cross(Mathf.Abs(axis.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
+            Vector3 u = s.Cross(axis);
+            for (int k = 0; k < sides; k++)
+            {
+                float a0 = Mathf.Tau * k / sides, a1 = Mathf.Tau * (k + 1) / sides;
+                Vector3 n0 = s * Mathf.Cos(a0) + u * Mathf.Sin(a0), n1 = s * Mathf.Cos(a1) + u * Mathf.Sin(a1);
+                _cableImm.SurfaceSetNormal(n0); _cableImm.SurfaceAddVertex(p0 + n0 * r);
+                _cableImm.SurfaceSetNormal(n0); _cableImm.SurfaceAddVertex(p1 + n0 * r);
+                _cableImm.SurfaceSetNormal(n1); _cableImm.SurfaceAddVertex(p1 + n1 * r);
+                _cableImm.SurfaceSetNormal(n0); _cableImm.SurfaceAddVertex(p0 + n0 * r);
+                _cableImm.SurfaceSetNormal(n1); _cableImm.SurfaceAddVertex(p1 + n1 * r);
+                _cableImm.SurfaceSetNormal(n1); _cableImm.SurfaceAddVertex(p0 + n1 * r);
+            }
+        }
+    }
+
+    private static float EndHeight(Cable c)
+    {
+        var p = c.Log.ToGlobal(c.Local);
+        return p.Y - Game.Instance.Sim.World.Height(p.X, p.Z);
+    }
+
+    /// <summary>One line for vehicle.info.</summary>
+    public string Describe()
+    {
+        var comps = string.Join(" ", _wheels.Select(w => w.Grounded ? $"{w.Comp:0.00}" : "air"));
+        var load = _cables.Count == 0 ? "no logs" : $"{_cables.Count} log(s), {LoadMass:0} kg, cables {string.Join("/", _cables.Select(c => $"{c.Length:0.0}m@{c.Tension / 1000f:0}kN end {EndHeight(c):0.0}m up"))}{(Stalled ? " STALLED" : "")}";
+        return $"#{VehicleId} at {GlobalPosition:F1}, {ForwardSpeed * 3.6f:0.0} km/h, steer {_steerAngle * 57.3f:0}°, wheels {comps}, {(Upright ? "upright" : "FLIPPED")}, {(Sleeping ? "asleep" : "awake")}, {load}";
+    }
+}

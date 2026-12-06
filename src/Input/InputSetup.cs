@@ -39,6 +39,17 @@ public static class InputSetup
         Add(Actions.Pause, Key(Godot.Key.Escape), Button(JoyButton.Start));
         Add(Actions.Skills, Key(Godot.Key.K), Button(JoyButton.DpadUp));
 
+        // Vehicles. Same keys as walking on the keyboard; triggers + left stick on a gamepad.
+        Add(Actions.Throttle, Key(Godot.Key.W), Key(Godot.Key.Up), Axis(JoyAxis.TriggerRight, 1));
+        Add(Actions.Brake, Key(Godot.Key.S), Key(Godot.Key.Down), Axis(JoyAxis.TriggerLeft, 1));
+        Add(Actions.SteerLeft, Key(Godot.Key.A), Key(Godot.Key.Left), Axis(JoyAxis.LeftX, -1));
+        Add(Actions.SteerRight, Key(Godot.Key.D), Key(Godot.Key.Right), Axis(JoyAxis.LeftX, 1));
+        Add(Actions.Handbrake, Key(Godot.Key.Space), Button(JoyButton.A));
+        Add(Actions.WinchIn, Key(Godot.Key.R), Button(JoyButton.RightShoulder));
+        Add(Actions.WinchOut, Key(Godot.Key.F), Button(JoyButton.LeftShoulder));
+        Add(Actions.WinchRelease, Key(Godot.Key.G), Button(JoyButton.DpadDown));
+        Add(Actions.Hook, Key(Godot.Key.F), Button(JoyButton.B));
+
         // Console: backtick or F1. Gamepad: hold Back/Select/Create + press Start/Options (handled in the console UI).
         Add(Actions.ConsoleToggle, Key(Godot.Key.Quoteleft), Key(Godot.Key.F1));
         Add(Actions.OverlayToggle, Key(Godot.Key.F3));
