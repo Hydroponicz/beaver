@@ -226,6 +226,8 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Feedback: your orders show under the challenges with progress bars; the timber card says "Fits your Sawmill order (1/3)" or "Limb it to fit your Sawmill order"; a notice per delivered log and a bigger one when it's done. New challenges: fill 1 / 5 / 15 orders. A hint points at the office after your third sale.
   - Claude's note: orders are where species, length and limbing start to matter. Later they're the natural hook for the sawmill (M6) and for trucks (M5: bigger orders delivered by truck).
 
+- 2026-12-06 — **Hold Interact to let go of every rope.** Producer: tapping E let go by accident. Letting go of all ropes now needs Interact held for 0.5 s (`drag.release_hold`); the prompt shows "Hold [E] to let go" with a fill bar. A tap on a roped log still unties just that one. The primary button no longer lets go while dragging (another accidental drop).
+
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)

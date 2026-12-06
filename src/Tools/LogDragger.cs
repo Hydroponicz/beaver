@@ -141,19 +141,34 @@ public partial class LogDragger : Node
         // At the tool shed (empty-handed), Interact opens the shop instead.
         bool atShed = !IsDragging && Beaver.World.ToolShed.Instance?.PlayerInRange == true;
         Candidate = blocked || _player.Noclip || atShed ? null : FindCandidate(out _grabLocal);
+        // Our own press edge (not IsActionJustPressed), so a press made later in the frame isn't missed.
+        bool interactDown = Godot.Input.IsActionPressed(Actions.Interact);
+        bool interactPressed = interactDown && !_interactWasDown;
+        _interactWasDown = interactDown;
         if (!blocked)
         {
-            if (Godot.Input.IsActionJustPressed(Actions.Interact))
+            if (interactPressed)
             {
                 if (Candidate != null && IsRoped(Candidate)) Untie(Candidate, "untied");           // aim at a roped log: untie just that one
                 else if (Candidate != null && _ropes.Count < MaxRopes) Grab(Candidate, _grabLocal); // a free log and a spare rope: tie it
-                else if (IsDragging) Release();                                                     // otherwise let go of everything
+                else if (IsDragging) _releaseHold = 0f;                                             // otherwise start holding to let go of everything
             }
-            else if (IsDragging && Godot.Input.IsActionJustPressed(Actions.Primary)) Release();
+            // Letting go of everything needs a held press, so a stray tap never drops your load.
+            if (_releaseHold >= 0f)
+            {
+                if (!IsDragging || !Godot.Input.IsActionPressed(Actions.Interact)) _releaseHold = -1f;
+                else if ((_releaseHold += (float)delta) >= ReleaseHold.Value) { _releaseHold = -1f; Release(); }
+            }
         }
+        else _releaseHold = -1f;
         if (IsDragging) DrawRope();
         UpdateCameraFraming();
     }
+
+    private static readonly CVar<float> ReleaseHold =
+        new CVar<float>("drag.release_hold", 0.5f, "Hold Interact this long (s) to let go of every rope (a tap on a roped log still unties just that one)").WithRange(0f, 3f);
+    private float _releaseHold = -1f;
+    private bool _interactWasDown;
 
     private static readonly CVar<float> FrameLength =
         new CVar<float>("cam.drag_frame_length", 5f, "Only this much of each roped log (m, from the end nearest you) is kept in view, so long trees don't pull the camera far back").WithRange(0.5f, 40f);
@@ -186,7 +201,13 @@ public partial class LogDragger : Node
         string count = max > 1 ? $" ({_ropes.Count}/{max})" : "";
         if (Candidate != null && IsRoped(Candidate)) return $"[{key}] Untie{count}";
         if (Candidate != null && _ropes.Count < max) return IsDragging ? $"[{key}] Tie another rope{count}" : $"[{key}] Drag";
-        if (IsDragging) return $"[{key}] Let go{(_ropes.Count > 1 ? " of all" : "")}{count}";
+        if (IsDragging)
+        {
+            string what = _ropes.Count > 1 ? "let go of all" : "let go";
+            if (_releaseHold < 0f) return $"Hold [{key}] to {what}{count}";
+            int pct = Mathf.Clamp(Mathf.RoundToInt(_releaseHold / Mathf.Max(0.01f, ReleaseHold.Value) * 100f), 0, 100);
+            return $"Hold [{key}] to {what}: {new string('|', pct / 10)}{new string('.', 10 - pct / 10)}";
+        }
         return "";
     }
 
