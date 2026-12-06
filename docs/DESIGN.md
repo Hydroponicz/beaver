@@ -274,8 +274,8 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - 2026-12-06 — **M5a: the skidder (built, placeholder model).** Producer: add the skidder with a placeholder model; driving must be fun and feel good. Roads, trucks and NPC drivers wait until driving has been playtested (Claude's recommendation, agreed).
   - **Buying:** a "tool" in the tool shed, **$3,500** (about three chainsaws). It's delivered to a parking spot beside the log yard (`data/vehicles.json`). Upgrades after it: Winch Gearbox (pull), More Chokers (2 → 5 logs at once), Longer Cable (14 m → 27 m).
   - **Driving feel** (all `skidder.*` cvars). A raycast vehicle, tuned for fun rather than simulation:
-    - Punchy: 0 to 20 km/h in about a second, top speed 36 km/h, reverse 16 km/h. Brake/reverse is on one control (S / L2), like most driving games.
-    - Heavy and planted: 7 t, extra gravity, low centre of mass, anti-roll bars. Tyre forces act near the centre of mass, so it leans in turns but rarely rolls.
+    - (Superseded by the weight pass below.) Punchy: 0 to 20 km/h in about a second, top speed 36 km/h, reverse 16 km/h. Brake/reverse is on one control (S / L2), like most driving games.
+    - Heavy and planted: 7 t (now 11 t), extra gravity, low centre of mass, anti-roll bars. Tyre forces act near the centre of mass, so it leans in turns but rarely rolls.
     - Steering ramps in (smooth on a keyboard) and narrows with speed. The rear wheels also steer the other way, like a real skidder's articulated frame, so it turns tight at crawling speed; that fades out at speed so it stays calm.
     - It holds itself on slopes when you let go, and levels itself in the air. On its side or roof, hold the handbrake for a second to set it back on its wheels.
     - Bumps shake the camera and rumble the pad. Engine pitch follows speed and load. The body is slippery, so it glances off trunks rather than sticking to them.
@@ -302,6 +302,15 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
     - Fetch is free for now. A small tow fee (scaled by distance) would make leaving the skidder in the woods a choice; easy to add once driving distances are known from playtests.
     - Bays don't limit how many vehicles you can own. Once there's a second vehicle (forwarder), "buy another bay" could be a garage upgrade.
     - The shop menu is still one list per counter. With more vehicles it should get vehicle cards with a preview; that waits for real models.
+
+- 2026-12-06 — **Skidder weight pass + parking brake.** Playtest: acceleration and top speed a bit lower, and it should feel heavier. Wanted a parking brake so it doesn't roll down steep ground.
+  - **Heavier:** 11 t instead of 7 t. Springs, dampers and anti-roll bars scaled up with it, so it sits at the same ride height. Steering turns in a little slower (`skidder.steer_rate` 2.0).
+  - **Engine like a big diesel:** full pulling force from a standstill (for climbing and hill starts), then limited by power (`skidder.power`, 150 kW), so it pulls hard off the line and then gathers speed slowly. The throttle also takes about 0.7 s to come fully on (`skidder.throttle_rise`); letting off is instant.
+  - **Result:** 0 to 20 km/h in about 2.2 s (was 1 s), top speed about 25 km/h (was 34), reverse about 12 km/h. Climbs 15° at about 12 km/h and 21° at about 7 km/h; tops out around 27° unloaded.
+  - **Off the gas it holds back on hills** (hydrostatic drive, like a real skidder; `skidder.hill_holdback`): lift off on a slope and it slows to a stop instead of running away, then the parking brake sets. With the gas on, downhill still picks up speed.
+  - **Parking brake (automatic):** sets when you're stopped with no gas, when you hold the handbrake at a standstill, and always when nobody is driving. If you jump out while rolling, it brakes to a stop by itself. It holds the skidder where it stopped, like a brake rather than a slowdown, so it doesn't creep. Grip still limits it, so very steep ground (about 45°+) slides. A hard shove (a log hitting it) slides it instead of springing back. Hill start: pressing gas uphill keeps it held until the engine out-pulls the slope, so it doesn't roll back. HUD shows **(P)** while it's set.
+  - **Before:** the old "hold" was a weak slowdown that only worked below walking pace. A parked skidder on 20–30° rolled off at 20–40 km/h. Now it stays within a few cm.
+  - **Claude's note:** I made the parking brake automatic rather than a toggle key. A separate button would be one more thing to forget, and forgetting it is exactly what loses the skidder down a hill. Easy to add a manual toggle if you'd like one.
 
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?

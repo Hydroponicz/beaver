@@ -25,29 +25,34 @@ namespace Beaver.Vehicles;
 public partial class Skidder : RigidBody3D
 {
     // ---- driving
-    private static readonly CVar<float> MassKg = new CVar<float>("skidder.mass", 7000f, "Skidder mass (kg). Heavier = logs tug it less").WithRange(500f, 50000f);
-    private static readonly CVar<float> Engine = new CVar<float>("skidder.engine", 46000f, "Engine force at the wheels (N), all four driven").WithRange(0f, 500000f);
+    private static readonly CVar<float> MassKg = new CVar<float>("skidder.mass", 11000f, "Skidder mass (kg). Heavier = logs tug it less").WithRange(500f, 50000f);
+    private static readonly CVar<float> Engine = new CVar<float>("skidder.engine", 72000f, "Most pulling force at the wheels (N, all four driven): what you get from a standstill and when climbing").WithRange(0f, 500000f);
+    private static readonly CVar<float> PowerKw = new CVar<float>("skidder.power", 150f, "Engine power (kW). Pulling force falls off as power / speed, so it pulls hard from a standstill but builds speed slowly").WithRange(1f, 2000f);
+    private static readonly CVar<float> ThrottleRise = new CVar<float>("skidder.throttle_rise", 1.4f, "How fast the engine answers the gas (full throttle per second; letting off is instant)").WithRange(0.1f, 50f);
     private static readonly CVar<float> ReverseEngine = new CVar<float>("skidder.reverse_engine", 0.65f, "Reverse force as a share of skidder.engine").WithRange(0f, 2f);
-    private static readonly CVar<float> TopSpeed = new CVar<float>("skidder.top_speed", 10f, "Top speed forward (m/s; 10 = 36 km/h)").WithRange(0.5f, 60f);
-    private static readonly CVar<float> ReverseSpeed = new CVar<float>("skidder.reverse_speed", 4.5f, "Top speed in reverse (m/s)").WithRange(0.5f, 30f);
+    private static readonly CVar<float> TopSpeed = new CVar<float>("skidder.top_speed", 8.6f, "Top speed limit forward (m/s); it tops out around 25 km/h at 8.6").WithRange(0.5f, 60f);
+    private static readonly CVar<float> ReverseSpeed = new CVar<float>("skidder.reverse_speed", 3.8f, "Top speed in reverse (m/s)").WithRange(0.5f, 30f);
     private static readonly CVar<float> PowerCurve = new CVar<float>("skidder.power_curve", 3f, "How long full power lasts as you near top speed (higher = punchier until close to top)").WithRange(0.5f, 10f);
-    private static readonly CVar<float> BrakeForce = new CVar<float>("skidder.brake", 70000f, "Brake force (N)").WithRange(0f, 1000000f);
+    private static readonly CVar<float> BrakeForce = new CVar<float>("skidder.brake", 90000f, "Brake force (N)").WithRange(0f, 1000000f);
     private static readonly CVar<float> Coast = new CVar<float>("skidder.coast", 0.07f, "Slowing off the gas (engine braking + rolling), as a share of weight").WithRange(0f, 1f);
-    private static readonly CVar<float> HoldSpeed = new CVar<float>("skidder.hold_speed", 0.6f, "Below this speed with no gas, the parking brake holds it (m/s)").WithRange(0f, 5f);
+    private static readonly CVar<float> HoldSpeed = new CVar<float>("skidder.hold_speed", 0.6f, "Below this speed with no gas (or nobody driving), the parking brake sets (m/s)").WithRange(0f, 5f);
+    private static readonly CVar<float> HillHoldback = new CVar<float>("skidder.hill_holdback", 1.0f, "Off the gas, how much of the slope's pull the engine holds back (1 = it slows down on any hill; 0 = rolls freely)").WithRange(0f, 2f);
+    private static readonly CVar<float> ParkStiffness = new CVar<float>("skidder.park_stiffness", 150f, "Parking brake hold: how hard it pulls back to where it stopped (N per m, per kg). Grip still limits it, so very steep ground slides").WithRange(0f, 5000f);
+    private static readonly CVar<float> ParkSlip = new CVar<float>("skidder.park_slip", 0.3f, "How far a parked skidder can be shoved (m) before it slides instead of springing back").WithRange(0.01f, 5f);
     private static readonly CVar<float> Grip = new CVar<float>("skidder.grip", 1.1f, "Tyre grip (friction coefficient). Lower = slides more").WithRange(0.05f, 5f);
     private static readonly CVar<float> SideStiffness = new CVar<float>("skidder.side_stiffness", 0.55f, "How hard tyres resist sliding sideways (share of slide stopped per physics frame)").WithRange(0.01f, 1f);
     private static readonly CVar<float> HandbrakeGrip = new CVar<float>("skidder.handbrake_grip", 0.35f, "Rear sideways grip while the handbrake is on (slides the tail)").WithRange(0f, 1f);
     private static readonly CVar<float> SteerLow = new CVar<float>("skidder.steer", 30f, "Steering angle at low speed (degrees, each axle)").WithRange(1f, 60f);
     private static readonly CVar<float> SteerFast = new CVar<float>("skidder.steer_fast", 11f, "Steering angle at top speed (degrees)").WithRange(1f, 60f);
-    private static readonly CVar<float> SteerRate = new CVar<float>("skidder.steer_rate", 2.6f, "How fast the wheel turns toward full lock (lock per second)").WithRange(0.1f, 50f);
+    private static readonly CVar<float> SteerRate = new CVar<float>("skidder.steer_rate", 2.0f, "How fast the wheel turns toward full lock (lock per second)").WithRange(0.1f, 50f);
     private static readonly CVar<float> SteerReturn = new CVar<float>("skidder.steer_return", 4.5f, "How fast steering centres when you let go").WithRange(0.1f, 50f);
     private static readonly CVar<float> RearSteer = new CVar<float>("skidder.rear_steer", 0.75f, "Rear wheels steer the other way by this share (articulated feel: tighter turns)").WithRange(0f, 1f);
     private static readonly CVar<float> RearSteerFade = new CVar<float>("skidder.rear_steer_fade", 0.6f, "Rear steering fades to a fifth by this share of top speed").WithRange(0.05f, 2f);
-    private static readonly CVar<float> Spring = new CVar<float>("skidder.spring", 120000f, "Suspension stiffness per wheel (N/m)").WithRange(1000f, 2000000f);
-    private static readonly CVar<float> Damp = new CVar<float>("skidder.damp", 9000f, "Suspension damping, compressing (N per m/s)").WithRange(0f, 500000f);
-    private static readonly CVar<float> Rebound = new CVar<float>("skidder.rebound", 13000f, "Suspension damping, extending (N per m/s)").WithRange(0f, 500000f);
+    private static readonly CVar<float> Spring = new CVar<float>("skidder.spring", 185000f, "Suspension stiffness per wheel (N/m)").WithRange(1000f, 2000000f);
+    private static readonly CVar<float> Damp = new CVar<float>("skidder.damp", 14000f, "Suspension damping, compressing (N per m/s)").WithRange(0f, 500000f);
+    private static readonly CVar<float> Rebound = new CVar<float>("skidder.rebound", 20000f, "Suspension damping, extending (N per m/s)").WithRange(0f, 500000f);
     private static readonly CVar<float> Travel = new CVar<float>("skidder.travel", 0.45f, "Suspension travel (m)").WithRange(0.05f, 2f);
-    private static readonly CVar<float> AntiRoll = new CVar<float>("skidder.antiroll", 60000f, "Anti-roll bar stiffness (N/m): less body lean in turns").WithRange(0f, 2000000f);
+    private static readonly CVar<float> AntiRoll = new CVar<float>("skidder.antiroll", 90000f, "Anti-roll bar stiffness (N/m): less body lean in turns").WithRange(0f, 2000000f);
     private static readonly CVar<float> RollCenter = new CVar<float>("skidder.roll_center", 0.75f, "Tyre forces act this far above the ground (m). Higher = less lean and rollover").WithRange(0f, 3f);
     private static readonly CVar<float> GravityMult = new CVar<float>("skidder.gravity", 1.4f, "Gravity multiplier (feels heavier, less floaty over bumps)").WithRange(0.1f, 5f);
     private static readonly CVar<float> ComHeight = new CVar<float>("skidder.com_height", 0.1f, "Centre of mass height above the axles (m). Lower = harder to roll").WithRange(-2f, 3f);
@@ -106,6 +111,8 @@ public partial class Skidder : RigidBody3D
     private readonly List<Cable> _cables = new();
     private float _throttle, _brake, _steerInput, _steer, _steerAngle, _rearSteer;
     private bool _handbrake;
+    private float _engineThrottle; // the throttle the engine has caught up to
+    private Vector3? _parkAnchor;  // where the parking brake set, or null when it's off
     private float _flipTimer, _releaseTimer = -1f;
     private int _reel; // +1 in, -1 out
     private float _gravity;
@@ -119,6 +126,10 @@ public partial class Skidder : RigidBody3D
 
     public float ForwardSpeed => LinearVelocity.Dot(-GlobalBasis.Z);
     public float Throttle => _throttle;
+    /// <summary>The parking brake is holding it still.</summary>
+    public bool ParkingBrake => _parkAnchor != null;
+    /// <summary>How far it has been pushed along the ground since the parking brake set (m).</summary>
+    public float ParkShove => _parkAnchor is { } a ? ((GlobalPosition - a) - GlobalBasis.Y * (GlobalPosition - a).Dot(GlobalBasis.Y)).Length() : 0f;
     public int GroundedWheels => _wheels.Count(w => w.Grounded);
     public bool Upright => GlobalBasis.Y.Dot(Vector3.Up) > 0.35f;
     public bool Flipped => !Upright;
@@ -296,9 +307,12 @@ public partial class Skidder : RigidBody3D
             _brake = Mathf.Max(0f, -_scriptThrottle);
             _steerInput = _scriptSteer;
             _handbrake = false;
+            _nobody = false;
             return;
         }
         bool live = Driven && !Game.Instance.GameplayInputBlocked;
+        if (!Driven) { _throttle = 0f; _brake = 0f; _steerInput = 0f; _handbrake = false; _nobody = true; return; }
+        _nobody = false;
         _throttle = live ? Godot.Input.GetActionStrength(Actions.Throttle) : 0f;
         _brake = live ? Godot.Input.GetActionStrength(Actions.Brake) : 0f;
         _steerInput = live ? Godot.Input.GetAxis(Actions.SteerLeft, Actions.SteerRight) : 0f;
@@ -322,6 +336,7 @@ public partial class Skidder : RigidBody3D
     /// <summary>Reel in (+1) or out (-1) from a script (console), until the next frame's input.</summary>
     public void ScriptReel(int dir) => _scriptReel = dir;
     private int _scriptReel;
+    private bool _nobody; // nobody at the wheel: brakes on
 
     // ------------------------------------------------------------------ physics
 
@@ -352,11 +367,18 @@ public partial class Skidder : RigidBody3D
         float drive = 0f, brake = 0f;
         if (_throttle > 0.01f) { if (fwdSpeed < -0.6f) brake = _throttle; else drive = _throttle; }
         if (_brake > 0.01f) { if (fwdSpeed > 0.6f) brake = Mathf.Max(brake, _brake); else if (drive == 0f) drive = -_brake; }
+        if (_nobody) brake = 1f; // jumped out while rolling: it stops itself
+        // The engine takes a moment to answer the gas (a big diesel, not a go-kart); letting off is instant.
+        float want = Mathf.Abs(drive);
+        _engineThrottle = want > _engineThrottle ? Mathf.MoveToward(_engineThrottle, want, ThrottleRise.Value * dt) : want;
+        // Pulling force: the full force at crawling speed (climbing, hill starts), then power / speed, so it gathers speed slowly.
+        float speedNow = Mathf.Abs(fwdSpeed);
+        float pull = Mathf.Min(Engine.Value, PowerKw.Value * 1000f / Mathf.Max(0.1f, speedNow));
         float engineForce = 0f;
         if (drive > 0f)
-            engineForce = Engine.Value * drive * Mathf.Clamp(1f - Mathf.Pow(Mathf.Max(0f, fwdSpeed) / TopSpeed.Value, PowerCurve.Value), 0f, 1f);
+            engineForce = pull * _engineThrottle * Mathf.Clamp(1f - Mathf.Pow(Mathf.Max(0f, fwdSpeed) / TopSpeed.Value, PowerCurve.Value), 0f, 1f);
         else if (drive < 0f)
-            engineForce = -Engine.Value * ReverseEngine.Value * -drive * Mathf.Clamp(1f - Mathf.Pow(Mathf.Max(0f, -fwdSpeed) / ReverseSpeed.Value, PowerCurve.Value), 0f, 1f);
+            engineForce = -pull * ReverseEngine.Value * _engineThrottle * Mathf.Clamp(1f - Mathf.Pow(Mathf.Max(0f, -fwdSpeed) / ReverseSpeed.Value, PowerCurve.Value), 0f, 1f);
 
         // Pass 1: suspension rays.
         var space = GetWorld3D().DirectSpaceState;
@@ -382,7 +404,22 @@ public partial class Skidder : RigidBody3D
         // Pass 2: suspension + tyre forces.
         float share = Mass / 4f;
         float weightShare = Mass * _gravity * GravityMult.Value / 4f;
-        bool holding = drive == 0f && Mathf.Abs(fwdSpeed) < HoldSpeed.Value && !_handbrake;
+        // Parking brake: sets when stopped with no gas (also with the handbrake held, and always with nobody driving),
+        // and holds the skidder where it stopped, so it doesn't creep down slopes. Shoved too far, it slides.
+        // Hill start: on gas up a slope, it stays held until the engine pulls harder than the slope does (no rolling back).
+        float slopePull = Mass * _gravity * GravityMult.Value * -fwd.Y; // + = the slope pulls it forward
+        bool hillHold = drive != 0f && Mathf.Sign(engineForce) == -Mathf.Sign(slopePull) && Mathf.Abs(engineForce) < Mathf.Abs(slopePull) * 0.95f;
+        bool holding = (drive == 0f || hillHold) && LinearVelocity.Length() < HoldSpeed.Value && grounded > 0;
+        if (!holding) _parkAnchor = null;
+        else
+        {
+            _parkAnchor ??= GlobalPosition;
+            var shove = GlobalPosition - _parkAnchor.Value;
+            shove -= up * shove.Dot(up);
+            if (shove.Length() > ParkSlip.Value) _parkAnchor = GlobalPosition - shove.Normalized() * ParkSlip.Value;
+        }
+        Vector3 parkOffset = _parkAnchor is { } anchor ? GlobalPosition - anchor : Vector3.Zero;
+        parkOffset -= up * parkOffset.Dot(up); // along the ground only: the suspension settling isn't a shove
         for (int i = 0; i < 4; i++)
         {
             var w = _wheels[i];
@@ -407,14 +444,29 @@ public partial class Skidder : RigidBody3D
             float lat = -vLat * share / dt * SideStiffness.Value;
             float lon;
             bool rearLocked = _handbrake && !w.Front;
-            if (rearLocked) lat *= HandbrakeGrip.Value;
-            if (holding || rearLocked)
-                lon = -vLong * share / dt * (holding ? 0.5f : 0.35f);         // parking brake / locked rear
+            if (holding)
+            {
+                // Parked: pull back toward where it stopped (spring) and kill any creep (damper), both ways.
+                float k = ParkStiffness.Value * share;
+                lon = -parkOffset.Dot(f) * k - vLong * share / dt * 0.5f;
+                lat += -parkOffset.Dot(side) * k;
+            }
+            else if (rearLocked)
+            {
+                lat *= HandbrakeGrip.Value;
+                lon = -vLong * share / dt * 0.35f;                               // locked rear wheels
+            }
             else
             {
                 lon = engineForce / Mathf.Max(1, grounded);
                 if (brake > 0f) lon -= Mathf.Sign(vLong) * Mathf.Min(BrakeForce.Value * brake / 4f, Mathf.Abs(vLong) * share / dt);
-                if (drive == 0f) lon -= Mathf.Sign(vLong) * Mathf.Min(Coast.Value * weightShare, Mathf.Abs(vLong) * share / dt * 0.5f);
+                if (drive == 0f)
+                {
+                    // Off the gas: rolling resistance plus engine braking that holds it back on slopes (hydrostatic
+                    // drive, like a real skidder), so it slows to a stop on a hill instead of running away.
+                    float downhill = Mathf.Max(0f, weightShare * -f.Y * Mathf.Sign(vLong)) * HillHoldback.Value;
+                    lon -= Mathf.Sign(vLong) * Mathf.Min(Coast.Value * weightShare + downhill, Mathf.Abs(vLong) * share / dt * 0.5f + downhill);
+                }
             }
             // Friction circle: grip is limited by how hard the tyre is pressed down.
             float limit = Grip.Value * Mathf.Max(spring, 0f);
@@ -474,6 +526,7 @@ public partial class Skidder : RigidBody3D
     public void Teleport(Transform3D t)
     {
         GlobalTransform = t;
+        _parkAnchor = null;
         LinearVelocity = Vector3.Zero;
         AngularVelocity = Vector3.Zero;
         foreach (var w in _wheels) { w.Comp = 0; w.PrevComp = 0; }
@@ -646,6 +699,6 @@ public partial class Skidder : RigidBody3D
     {
         var comps = string.Join(" ", _wheels.Select(w => w.Grounded ? $"{w.Comp:0.00}" : "air"));
         var load = _cables.Count == 0 ? "no logs" : $"{_cables.Count} log(s), {LoadMass:0} kg, cables {string.Join("/", _cables.Select(c => $"{c.Length:0.0}m@{c.Tension / 1000f:0}kN end {EndHeight(c):0.0}m up"))}{(Stalled ? " STALLED" : "")}";
-        return $"#{VehicleId} at {GlobalPosition:F1}, {ForwardSpeed * 3.6f:0.0} km/h, steer {_steerAngle * 57.3f:0}°, wheels {comps}, {(Upright ? "upright" : "FLIPPED")}, {(Sleeping ? "asleep" : "awake")}, {load}";
+        return $"#{VehicleId} at {GlobalPosition:F1}, {ForwardSpeed * 3.6f:0.0} km/h, steer {_steerAngle * 57.3f:0}°, wheels {comps}, {(Upright ? "upright" : "FLIPPED")}{(ParkingBrake ? $", PARKED (held {ParkShove * 100:0} cm off)" : "")}, {(Sleeping ? "asleep" : "awake")}, {load}";
     }
 }

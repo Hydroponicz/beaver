@@ -428,6 +428,33 @@ public partial class VehicleManager : Node3D
         return s.Describe();
     }
 
+    [ConCommand("vehicle.slope", "Put the vehicle on the nearest even slope this steep (testing the parking brake and climbing): vehicle.slope <degrees> [down|up|across]")]
+    private static string SlopeCmd(float degrees, string facing = "down")
+    {
+        var s = Nearest();
+        var p = PlayerController.Local;
+        if (s == null || p == null) return "No vehicle.";
+        var world = Game.Instance.Sim.World;
+        // Spiral out from the player: a spot this steep, and about as steep a few metres around (not a ledge).
+        for (float r = 10f; r < 900f; r += 4f)
+            for (float a = 0; a < Mathf.Tau; a += 4f / r)
+            {
+                float x = p.GlobalPosition.X + Mathf.Cos(a) * r, z = p.GlobalPosition.Z + Mathf.Sin(a) * r;
+                if (!world.Contains(x, z) || Mathf.Abs(world.Slope(x, z) - degrees) > 1.5f) continue;
+                bool even = true;
+                foreach (var (ox, oz) in new[] { (4f, 0f), (-4f, 0f), (0f, 4f), (0f, -4f) })
+                    if (Mathf.Abs(world.Slope(x + ox, z + oz) - degrees) > 3f) { even = false; break; }
+                if (!even) continue;
+                float dx = world.Height(x + 1, z) - world.Height(x - 1, z), dz = world.Height(x, z + 1) - world.Height(x, z - 1);
+                var down = new Vector2(-dx, -dz).Normalized(); // downhill
+                var nose = facing.StartsWith("u") ? -down : facing.StartsWith("a") ? new Vector2(-down.Y, down.X) : down;
+                float yaw = Mathf.Atan2(-nose.X, -nose.Y);
+                s.Teleport(new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(x, world.Height(x, z) + 1.4f, z)));
+                return $"On a {world.Slope(x, z):0.0}° slope at {x:0}, {z:0}, facing {facing}. {s.Describe()}";
+            }
+        return $"No even {degrees:0}° slope found.";
+    }
+
     [ConCommand("winch.hook", "Choke the nearest free lying log(s) to the nearest skidder (testing): winch.hook [count]")]
     private static string HookCmd(int count = 1)
     {

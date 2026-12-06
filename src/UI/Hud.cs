@@ -208,7 +208,7 @@ public partial class Hud : CanvasLayer
             if (_speed.Visible)
             {
                 string load = driving.CableCount > 0 ? $"\n{driving.CableCount} log{(driving.CableCount > 1 ? "s" : "")} on the winch, {driving.LoadMass:0} kg" : "";
-                _speed.Text = $"{Mathf.Abs(driving.ForwardSpeed) * 3.6f:0} km/h{(driving.ForwardSpeed < -0.5f ? "  R" : "")}{load}";
+                _speed.Text = $"{Mathf.Abs(driving.ForwardSpeed) * 3.6f:0} km/h{(driving.ForwardSpeed < -0.5f ? "  R" : "")}{(driving.ParkingBrake ? "  (P)" : "")}{load}";
                 var vp = GetViewport().GetVisibleRect().Size;
                 _speed.ResetSize();
                 _speed.Position = new Vector2(vp.X - _speed.Size.X - 24f, vp.Y - _speed.Size.Y - 24f);
