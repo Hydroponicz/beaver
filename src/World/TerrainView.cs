@@ -65,7 +65,7 @@ public partial class TerrainView : Node3D
             for (int tz = 0; tz < _tilesPerSide; tz++)
             for (int tx = 0; tx < _tilesPerSide; tx++)
             {
-                var mi = new MeshInstance3D { Name = $"Tile{tx}_{tz}", Mesh = BuildMesh(tx * TileCells, tz * TileCells, TileCells, FarStep), MaterialOverride = _material };
+                var mi = new MeshInstance3D { Name = $"Tile{tx}_{tz}", Mesh = BuildMesh(tx * TileCells, tz * TileCells, TileCells, FarStep), MaterialOverride = _material, Layers = RenderLayers.Default | RenderLayers.Terrain };
                 AddChild(mi);
                 _tiles[(tx, tz)] = mi;
             }
@@ -169,7 +169,7 @@ public partial class TerrainView : Node3D
             if (_chunks.TryGetValue((cx, cz), out var existing)) { existing.Mesh.Mesh = mesh; _chunks[(cx, cz)] = (existing.Mesh, lod); }
             else
             {
-                var mi = new MeshInstance3D { Name = $"Chunk{cx}_{cz}", Mesh = mesh, MaterialOverride = Wireframe.Value ? null : _material };
+                var mi = new MeshInstance3D { Name = $"Chunk{cx}_{cz}", Mesh = mesh, MaterialOverride = Wireframe.Value ? null : _material, Layers = RenderLayers.Default | RenderLayers.Terrain };
                 AddChild(mi);
                 _chunks[(cx, cz)] = (mi, lod);
             }

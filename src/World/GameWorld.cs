@@ -29,7 +29,9 @@ public partial class GameWorld : Node3D
             Name = "ParticleGround", Size = new Vector3(48, 40, 48),
             Resolution = GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution256,
             FollowCameraEnabled = true,
-            CullMask = Beaver.Core.RenderLayers.All & ~(Beaver.Core.RenderLayers.Player | Beaver.Core.RenderLayers.Markers), // particles never land on the player or the yard beacon
+            // Terrain only. Capturing trees made chips spawned at a trunk land on top of its crown (they were
+            // "inside" the captured surface), and capturing the player made debris settle on the capsule.
+            CullMask = Beaver.Core.RenderLayers.Terrain,
         });
 
         AddChild(new Beaver.Fx.FxManager { Name = "Fx" });

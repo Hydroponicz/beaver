@@ -51,7 +51,6 @@ public partial class FxManager : Node3D
     {
         var chipMesh = new BoxMesh { Size = new Vector3(0.07f, 0.016f, 0.045f), Material = VertexColored() };
         var barkMesh = new BoxMesh { Size = new Vector3(0.05f, 0.012f, 0.04f), Material = VertexColored() };
-        var leafMesh = new BoxMesh { Size = new Vector3(0.11f, 0.008f, 0.07f), Material = VertexColored() };
         var dustMesh = new QuadMesh { Size = Vector2.One, Material = DustMaterial() };
 
         for (int i = 0; i < ChipPoolSize; i++)
@@ -77,13 +76,17 @@ public partial class FxManager : Node3D
             pm.ScaleCurve = new CurveTexture { Curve = curve };
             _dust.Add(dust);
         }
+        // Limbing: a branch comes off and its leaves burst out of the foliage, then settle fast.
+        var limbLeafMesh = new QuadMesh { Size = new Vector2(0.17f, 0.11f), Material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
         for (int i = 0; i < LeafPoolSize; i++)
         {
-            var leaves = MakeEmitter(leafMesh, 60, 4f, velocity: (1f, 4.5f), spread: 180f, gravity: 2.2f, collide: true);
+            var leaves = MakeEmitter(limbLeafMesh, 110, 3.5f, velocity: (3f, 8f), spread: 80f, gravity: 7f, collide: true);
             var pm = (ParticleProcessMaterial)leaves.ProcessMaterial;
+            pm.Direction = Vector3.Up;
             pm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere;
-            pm.DampingMin = 1f; pm.DampingMax = 2.5f;
-            pm.HueVariationMin = -0.04f; pm.HueVariationMax = 0.04f;
+            pm.DampingMin = 2.5f; pm.DampingMax = 5f;
+            pm.HueVariationMin = -0.05f; pm.HueVariationMax = 0.05f;
+            leaves.Explosiveness = 1f;
             _leaves.Add(leaves);
         }
         // Crown impact: leaves blasted up and out (air drag slows them, then they settle), heavier twigs
@@ -368,14 +371,17 @@ public partial class FxManager : Node3D
         Fire(ring, new Vector3(center.X, ground + 0.25f, center.Z), Vector3.Zero, amount);
     }
 
+    /// <summary>Leafy burst out of a branch's foliage (limbing). Uses fx.crown_speed too.</summary>
     public void Leaves(Vector3 center, float radius, Color color)
     {
         var leaves = _leaves[_leafIndex];
         _leafIndex = (_leafIndex + 1) % LeafPoolSize;
         var pm = (ParticleProcessMaterial)leaves.ProcessMaterial;
-        pm.EmissionSphereRadius = Mathf.Max(0.5f, radius);
-        pm.Color = color;
-        Fire(leaves, center, Vector3.Up, 1f);
+        pm.EmissionSphereRadius = Mathf.Max(0.3f, radius * 0.6f);
+        pm.Color = color.Darkened(0.05f);
+        pm.InitialVelocityMin = 3f * CrownSpeed.Value;
+        pm.InitialVelocityMax = 8f * CrownSpeed.Value;
+        Fire(leaves, center, Vector3.Zero, 1f);
     }
 
     // ------------------------------------------------------------------ audio

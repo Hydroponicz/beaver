@@ -158,6 +158,10 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Lost on the mountain:** a compass strip at the top shows a log yard marker and the distance (hidden within 25 m of the yard; an edge arrow when it's behind you), and a soft light column rises over the yard, visible from the mountains and fading out up close. Claude's view: this is the cheap fix; roads/trails toward the yard (M5) are the real one.
   - **Tree size vs. stats (question):** yes, the drawn tree is built from the same numbers as the card (height, radius per band); bigger trees far out are scaled up in both. Verified with `tree.measure`, e.g. a 20.15 m × 0.88 m mountain pine is drawn exactly 20.15 m × 0.88 m.
   - The perf overlay moved to the top-left so it no longer covers the money.
+- 2026-12-06 — Playtest round 3:
+  - **Wood chips appeared in the air near the tree** (probably since M1). GPU particles collide with a height map captured from above; it captured trees too, so chips spawned at a trunk were "inside" that surface and got pushed up onto the crown. The capture now sees only the terrain (also fixes debris on the player for good). Chips now fly out of the notch.
+  - **Limbing leaves** fell like low gravity. Now a leafy burst like the crown impact: up and out fast, slowed by air drag, then down at near-real gravity.
+  - **Knockdown was too easy and too long** (producer: "my fault" for asking +3 s). Tuned: a 400 kg log must come at 4 m/s (was 2.5); heavy logs still count more, but capped at ×1.6 (a 1 t+ log at 2.5 m/s); the log on your own rope needs 1.5× more; a log sliding out from under you at 3 m/s (was 2); down 2 s (+ up to 1 s for hard hits; was 4.4 + 1.5); 2 s immunity after getting up. Throw and tumble unchanged.
 
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).

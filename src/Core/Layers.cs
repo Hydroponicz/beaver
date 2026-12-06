@@ -17,5 +17,7 @@ public static class RenderLayers
     public const uint Player = 2;
     /// <summary>Tall see-from-afar markers (yard beacon). Also left out of the particle ground capture.</summary>
     public const uint Markers = 4;
+    /// <summary>Terrain meshes. The only thing GPU particles collide with (the particle ground capture sees nothing else).</summary>
+    public const uint Terrain = 8;
     public const uint All = 0xFFFFF;
 }
