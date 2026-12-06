@@ -48,6 +48,8 @@ public partial class PlayerController : CharacterBody3D
 
     /// <summary>Movement speed multiplier from dragging a heavy log.</summary>
     public float DragSpeedMultiplier { get; set; } = 1f;
+    /// <summary>Share of the sprint bonus you keep while dragging (0 = heavy load: sprinting does nothing).</summary>
+    public float DragSprintFactor { get; set; } = 1f;
     /// <summary>Set while dragging: horizontal direction from the log toward you. Movement that way is cut by <see cref="LeashFactor"/>.</summary>
     public Vector3 LeashDirection { get; set; }
     public float LeashFactor { get; set; }
@@ -193,7 +195,8 @@ public partial class PlayerController : CharacterBody3D
         }
 
         bool sprinting = !blocked && Godot.Input.IsActionPressed(Actions.Sprint);
-        float speed = (sprinting ? SprintSpeed.Value : WalkSpeed.Value) * SpeedMultiplier * DragSpeedMultiplier;
+        float baseSpeed = WalkSpeed.Value + (sprinting ? (SprintSpeed.Value - WalkSpeed.Value) * DragSprintFactor : 0f);
+        float speed = baseSpeed * SpeedMultiplier * DragSpeedMultiplier;
 
         // Timers for forgiving jumps.
         _coyoteTimer = IsOnFloor() ? CoyoteTime.Value : _coyoteTimer - dt;

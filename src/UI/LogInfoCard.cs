@@ -194,8 +194,8 @@ public partial class LogInfoCard : Control
         int speed = Mathf.RoundToInt(LogDragger.SpeedFor(info.Mass) * 100);
         _weightNote.Text = cls switch
         {
-            WeightClass.Light => "Light: easy to drag",
-            WeightClass.Heavy => $"Heavy: drags at {speed}% walking speed",
+            WeightClass.Light => "Light: easy to drag, you can still sprint",
+            WeightClass.Heavy => $"Heavy: drags at {speed}% walking speed{(LogDragger.SprintFor(info.Mass) < 0.05f ? ", no sprinting" : "")}",
             _ => info.Standing ? "Too heavy to drag whole: buck it after felling" : "Too heavy to drag: buck it (may slide downhill)",
         };
         _weightNote.AddThemeColorOverride("font_color", ColorOf(cls));
