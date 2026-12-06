@@ -16,6 +16,7 @@ namespace Beaver.UI;
 public partial class UpgradeAlerts : Node
 {
     private static readonly CVar<bool> Enabled = new("ui.upgrade_alerts", true, "Notice when you can afford an upgrade", CVarFlags.Archive);
+    private static readonly CVar<float> Stay = new CVar<float>("ui.upgrade_alert_time", 30f, "Seconds an upgrade notice stays before fading (real time)").WithRange(2f, 120f);
 
     private readonly HashSet<string> _told = new();
 
@@ -48,7 +49,8 @@ public partial class UpgradeAlerts : Node
         if (fresh.Count == 0) return;
         bool atShed = ToolShed.Instance?.PlayerInRange == true || ShopMenu.Instance?.IsOpen == true;
         if (atShed) return;
-        Toasts.Show(fresh.Count == 1 ? "Upgrade available!" : $"{fresh.Count} upgrades available!", Body(fresh), UiStyle.Gold);
+        // One upgrade notice at a time: a newer one replaces it.
+        Toasts.Show(fresh.Count == 1 ? "Upgrade available!" : $"{fresh.Count} upgrades available!", Body(fresh), UiStyle.Gold, Stay.Value, key: "upgrades");
     }
 
     private static string Body(List<(UpgradeDef Def, double Cost)> list)
