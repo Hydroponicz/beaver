@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System;
 using System.Linq;
+using Beaver.Sim.World;
 
 namespace Beaver.Sim.Trees;
 
@@ -55,7 +56,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
 {
     public void Execute(SimContext ctx)
     {
-        var tree = ctx.State.Trees.FirstOrDefault(t => t.Id == TreeId);
+        var tree = TreeClaims.Resolve(ctx, TreeId);
         if (tree == null) return;
         var grid = tree.EnsureGrid();
         int band = grid.BandAt(Height);
@@ -164,7 +165,7 @@ public sealed record ForceFellCommand(int TreeId, float Height, float FallAngle)
 {
     public void Execute(SimContext ctx)
     {
-        var tree = ctx.State.Trees.FirstOrDefault(t => t.Id == TreeId);
+        var tree = TreeClaims.Resolve(ctx, TreeId);
         if (tree == null || tree.State != TreeState.Standing) return;
         var grid = tree.EnsureGrid();
         grid.Chop(Height, FallAngle, grid.OriginalRadius(grid.BandAt(Height)) * 0.8f, ChopRules.NotchHalfHeight.Value, ChopRules.NotchWiden.Value);

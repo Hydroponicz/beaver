@@ -56,6 +56,8 @@ public partial class CameraRig : Node3D
     private float _blend; // 0 = third person, 1 = first person
 
     public Camera3D Camera { get; private set; } = null!;
+    /// <summary>Extra camera height (m), e.g. negative while knocked down.</summary>
+    public float HeightOffset { get; set; }
     public float Yaw => _yaw;
     public bool IsFirstPerson => FirstPerson.Value;
 
@@ -160,7 +162,7 @@ public partial class CameraRig : Node3D
         float t = Mathf.SmoothStep(0f, 1f, _blend);
 
         Vector3 feet = _target.GetGlobalTransformInterpolated().Origin;
-        GlobalPosition = feet + Vector3.Up * Mathf.Lerp(PivotHeight.Value, EyeHeight.Value, t);
+        GlobalPosition = feet + Vector3.Up * (Mathf.Lerp(PivotHeight.Value, EyeHeight.Value, t) + HeightOffset);
         Rotation = new Vector3(0, _yaw, 0);
         _pitch.Rotation = new Vector3(_pitchRad, 0, 0);
         _arm.SpringLength = Mathf.Lerp(Distance.Value, 0f, t);

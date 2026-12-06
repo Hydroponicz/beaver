@@ -8,6 +8,7 @@ using Beaver.Fx;
 using Beaver.Player;
 using Beaver.Sim;
 using Beaver.Sim.Trees;
+using Beaver.Sim.World;
 using Godot;
 
 namespace Beaver.Trees;
@@ -31,7 +32,12 @@ public partial class TreeManager : Node3D
     private static readonly CVar<float> LandShakeRadius = new CVar<float>("tree.land_shake_radius", 30f, "Distance (m) at which landing shake fades out").WithRange(1f, 200f);
 
     private readonly Dictionary<int, TreeView> _views = new();
+
+    /// <summary>The standing tree or stump view of a tree, if it has one.</summary>
+    public TreeView? View(int treeId) => _views.GetValueOrDefault(treeId);
     private readonly Dictionary<(int, int), TreePiece> _pieces = new();
+    /// <summary>Untouched generated trees near the player, shown as full trees (virtual id → transient data, not in the sim).</summary>
+    private readonly Dictionary<int, TreeData> _proxyData = new();
     private EventBus Events => Game.Instance.Events;
     private Simulation Sim => Game.Instance.Sim;
 
@@ -49,6 +55,7 @@ public partial class TreeManager : Node3D
         Events.Subscribe<BranchCut>(OnBranchCut);
         Events.Subscribe<PieceLimbed>(OnPieceLimbed);
         Events.Subscribe<LogSold>(OnLogSold);
+        Events.Subscribe<TreeClaimed>(OnClaimed);
         Game.Instance.BeforeSave += SyncLogPoses;
         AddChild(new FellingGuide { Name = "FellingGuide" });
         RebuildAll();
@@ -66,11 +73,49 @@ public partial class TreeManager : Node3D
         Events.Unsubscribe<BranchCut>(OnBranchCut);
         Events.Unsubscribe<PieceLimbed>(OnPieceLimbed);
         Events.Unsubscribe<LogSold>(OnLogSold);
+        Events.Unsubscribe<TreeClaimed>(OnClaimed);
         Game.Instance.BeforeSave -= SyncLogPoses;
         if (Instance == this) Instance = null;
     }
 
-    public TreeData? Data(int id) => Sim.State.Trees.FirstOrDefault(t => t.Id == id);
+    public TreeData? Data(int id) =>
+        TreeClaims.IsVirtual(id) ? _proxyData.GetValueOrDefault(id) : Sim.State.Trees.FirstOrDefault(t => t.Id == id);
+
+    public int ProxyCount => _proxyData.Count;
+
+    /// <summary>Show an untouched generated tree as a full tree (collider, chopping). Its sim data is created on the first hit.</summary>
+    public void AddProxy(ForestTree t)
+    {
+        int id = TreeClaims.VirtualId(t.SourceId);
+        if (_views.ContainsKey(id)) return;
+        var data = ForestGen.MakeData(t, id);
+        _proxyData[id] = data;
+        var view = new TreeView();
+        AddChild(view);
+        view.InitShared(data, TreePrototypes.Near(t.Species, t.Variant), t.Scale);
+        _views[id] = view;
+    }
+
+    public void RemoveProxy(int sourceId)
+    {
+        int id = TreeClaims.VirtualId(sourceId);
+        _proxyData.Remove(id);
+        if (_views.Remove(id, out var v)) v.QueueFree();
+    }
+
+    /// <summary>First hit on a generated tree: its proxy view now shows the real (saved) tree.</summary>
+    private void OnClaimed(TreeClaimed e)
+    {
+        int vid = TreeClaims.VirtualId(e.SourceId);
+        _proxyData.Remove(vid);
+        if (Data(e.TreeId) is not { } tree) return;
+        if (_views.Remove(vid, out var view))
+        {
+            view.Rebind(tree);
+            _views[tree.Id] = view;
+        }
+        else CreateView(tree);
+    }
 
     public TreeView? ViewOf(int id) => _views.TryGetValue(id, out var v) ? v : null;
 
@@ -91,6 +136,7 @@ public partial class TreeManager : Node3D
         foreach (var v in _views.Values) v.QueueFree();
         foreach (var p in _pieces.Values) p.QueueFree();
         _views.Clear();
+        _proxyData.Clear(); // ForestView re-adds proxies
         _pieces.Clear();
         foreach (var tree in Sim.State.Trees)
         {
@@ -252,7 +298,7 @@ public partial class TreeManager : Node3D
         {
             CameraRig.Current?.AddTrauma(0.2f);
             Beaver.Input.Rumble.Play(0.3f, 0.6f, 0.5f);
-            UI.Hud.Instance?.Flash("TIMBER!", new Color("F2B544"), 1.4f);
+            UI.Hud.Instance?.Callout("TIMBER!", new Color("F2B544"), 1.4f);
         }
     }
 
@@ -272,7 +318,11 @@ public partial class TreeManager : Node3D
         {
             piece.Landed = true;
             // The crown smashes into the ground: a big leaf burst (branches stay on for limbing).
-            if (piece.HasBranches) FxManager.Instance?.Leaves(piece.FoliageCenterWorld(), tree.Height * 0.2f, colors.Crown);
+            if (piece.HasBranches)
+            {
+                var crown = piece.FoliageCenterWorld();
+                FxManager.Instance?.CrownImpact(crown, Game.Instance.Sim.World.Height(crown.X, crown.Z), tree.Height * 0.2f, strength, colors.Crown, colors.Bark);
+            }
         }
 
         float shake = LandShake.Value * strength;
@@ -309,7 +359,7 @@ public partial class TreeManager : Node3D
         var cutPoint = old.GlobalTransform * new Vector3(0, (e.CutBand + 0.5f) * TrunkGrid.DefaultBandHeight, 0);
         FxManager.Instance?.Chips(cutPoint, Vector3.Up, TreeColors.For(tree.SpeciesDef).Wood, TreeColors.For(tree.SpeciesDef).Bark, 1.4f);
         FxManager.Instance?.Crack(cutPoint);
-        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Flash("Bucked!", new Color("EBC98F"), 0.9f);
+        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Callout("Bucked!", new Color("EBC98F"), 0.9f);
     }
 
     // ------------------------------------------------------------------ limbing
@@ -354,17 +404,73 @@ public partial class TreeManager : Node3D
 
     private void OnPieceLimbed(PieceLimbed e)
     {
-        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Flash("Limbed!", new Color("9BD46A"), 0.9f);
+        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Callout("Limbed!", new Color("9BD46A"), 0.9f);
     }
 
     // ------------------------------------------------------------------ console
 
+    /// <summary>A tree by id, or the nearest one (including untouched forest trees near you) for id -1.</summary>
     private static TreeData? Nearest(int id = -1)
     {
         var sim = Game.Instance.Sim;
-        if (id >= 0) return sim.State.Trees.FirstOrDefault(t => t.Id == id);
+        if (id != -1) return Instance?.Data(id) ?? sim.State.Trees.FirstOrDefault(t => t.Id == id);
         var p = PlayerController.Local?.GlobalPosition ?? Vector3.Zero;
-        return sim.State.Trees.OrderBy(t => new Vector3(t.X, t.Y, t.Z).DistanceSquaredTo(p)).FirstOrDefault();
+        var all = Instance == null ? sim.State.Trees : sim.State.Trees.Concat(Instance._proxyData.Values);
+        return all.OrderBy(t => new Vector3(t.X, t.Y, t.Z).DistanceSquaredTo(p)).FirstOrDefault();
+    }
+
+    [ConCommand("tree.measure", "Compare a tree's drawn trunk with the size the timber card shows (nearest if no id): tree.measure [id]")]
+    private static string Measure(int id = -1)
+    {
+        var t = Nearest(id);
+        if (t == null) return "No trees.";
+        if (t.State != TreeState.Standing) return $"#{t.Id} is not standing.";
+        var info = Beaver.Sim.Trees.LogInfo.For(t, new TrunkSpan(0, t.GridOrPristine().Bands));
+        var view = Instance?.View(t.Id);
+        if (view == null) return $"#{t.Id}: card {info.Length:0.00} m long, {info.Diameter:0.00} m across, {info.Mass:0} kg (not drawn as a full tree right now: walk closer)";
+        if (view.DrawnTrunkSize() is not var (h, d))
+            return $"#{t.Id}: card {info.Length:0.00} m × {info.Diameter:0.00} m ({info.Mass:0} kg)  |  drawn with the shared forest mesh at ×{view.SharedScale:0.00} (built from the same numbers; hit it once to compare its own mesh)";
+        return $"#{t.Id} {t.Species}: card {info.Length:0.00} m × {info.Diameter:0.00} m ({info.Mass:0} kg)  |  drawn {h:0.00} m × {d:0.00} m  ({(Mathf.Abs(h - info.Length) < 0.05f && Mathf.Abs(d - info.Diameter) < 0.05f ? "match" : "MISMATCH")})";
+    }
+
+    [ConCommand("tree.face", "Walk up to a tree (nearest if no id) and aim at its trunk at chest height: tree.face [id] [distance]")]
+    private static string Face(int id = -1, float distance = 1.3f)
+    {
+        var t = Nearest(id);
+        var player = PlayerController.Local;
+        if (t == null || player == null) return "No tree.";
+        var basePos = new Vector3(t.X, t.Y, t.Z);
+        var away = player.GlobalPosition with { Y = 0 } - basePos with { Y = 0 };
+        away = away.LengthSquared() < 1e-4f ? Vector3.Back : away.Normalized();
+        var stand = basePos + away * (t.BaseRadius + distance);
+        stand.Y = Game.Instance.Sim.World.Height(stand.X, stand.Z) + 0.1f;
+        player.GlobalPosition = stand;
+        player.Velocity = Vector3.Zero;
+        Beaver.Player.CameraRig.Current?.LookAtPoint(new Vector3(t.X, stand.Y + 1.0f, t.Z));
+        return $"Facing tree #{t.Id} ({t.Species}, {t.Height:0.0} m, r {t.BaseRadius:0.00} m).";
+    }
+
+    [ConCommand("log.face", "Walk up beside the nearest log and aim at it: log.face [fraction along it from the butt, 0..1] [distance]")]
+    private static string FaceLog(float fraction = 0.35f, float distance = 1.4f)
+    {
+        var player = PlayerController.Local;
+        if (Instance == null || player == null) return "No player.";
+        TreePiece? best = null;
+        foreach (var piece in Instance._pieces.Values)
+            if (IsInstanceValid(piece) && (best == null || piece.GlobalPosition.DistanceSquaredTo(player.GlobalPosition) < best.GlobalPosition.DistanceSquaredTo(player.GlobalPosition)))
+                best = piece;
+        if (best == null) return "No logs.";
+        var (a, b) = best.AxisWorld();
+        var point = a.Lerp(b, Mathf.Clamp(fraction, 0f, 1f));
+        var axis = (b - a) with { Y = 0 };
+        var side = axis.LengthSquared() < 1e-4f ? Vector3.Back : Vector3.Up.Cross(axis.Normalized());
+        if (side.Dot(player.GlobalPosition - point) < 0) side = -side;
+        var stand = point + side * (best.Radius + distance);
+        stand.Y = Game.Instance.Sim.World.Height(stand.X, stand.Z) + 0.1f;
+        player.GlobalPosition = stand;
+        player.Velocity = Vector3.Zero;
+        Beaver.Player.CameraRig.Current?.LookAtPoint(point);
+        return $"Facing {best.Name} at {fraction:0.00} of its length.";
     }
 
     [ConCommand("tree.spawn", "Spawn a tree in front of the player: tree.spawn [species] [distance]")]
@@ -374,7 +480,7 @@ public partial class TreeManager : Node3D
         var player = PlayerController.Local ?? throw new InvalidOperationException("No player.");
         var forward = -player.Rig.YawBasis.Z;
         var pos = player.GlobalPosition + forward * distance;
-        Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species, pos.X, 0, pos.Z, new Random()));
+        Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species, pos.X, Game.Instance.Sim.World.Height(pos.X, pos.Z), pos.Z, new Random()));
         Game.Instance.PumpSimEvents();
         return $"Spawned {species}.";
     }
@@ -406,7 +512,7 @@ public partial class TreeManager : Node3D
             if (existing.Any(e => e.DistanceTo(p2) < spacing)) continue;
             if (avoid is { } av && av.DistanceTo(p2) < avoidRadius) continue;
             existing.Add(p2);
-            Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species[placed % species.Length], pos.X, 0, pos.Z, rng));
+            Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species[placed % species.Length], pos.X, Game.Instance.Sim.World.Height(pos.X, pos.Z), pos.Z, rng));
             placed++;
         }
         Game.Instance.PumpSimEvents();
@@ -499,7 +605,7 @@ public partial class TreeManager : Node3D
     private static string Logs()
     {
         if (Instance == null) return "No tree manager.";
-        var sb = new System.Text.StringBuilder($"{Instance._pieces.Count} log pieces, {Instance._views.Count} trees/stumps.");
+        var sb = new System.Text.StringBuilder($"{Instance._pieces.Count} log pieces, {Instance._views.Count} trees/stumps, {TreePiece.Rescues} logs lifted out of the ground so far.");
         foreach (var piece in Instance._pieces.Values)
         {
             var p = piece.GlobalPosition;

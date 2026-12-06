@@ -92,7 +92,7 @@ public partial class AxeTool : Node3D
     {
         float dt = (float)delta;
         bool blocked = Game.Instance.GameplayInputBlocked;
-        bool wantSwing = !blocked && !_player.Dragger.IsDragging && Godot.Input.IsActionPressed(Actions.Primary)
+        bool wantSwing = !blocked && !_player.Dragger.IsDragging && !_player.Knockdown.IsDown && Godot.Input.IsActionPressed(Actions.Primary)
                          && (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured || InputDevices.Instance.Kind == InputDeviceKind.Gamepad);
 
         UpdateTarget();
@@ -209,8 +209,8 @@ public partial class AxeTool : Node3D
         CameraRig.Current?.KickFov(HitFovKick.Value * quality);
         Rumble.Play(0.35f * RumbleStrength.Value * quality, 0.55f * RumbleStrength.Value * quality, 0.11f);
 
-        if (lastHit?.Quality == HitQuality.Clean) UI.Hud.Instance?.Flash("Clean!", new Color("8FDC6A"), 0.6f);
-        else if (lastHit?.Quality == HitQuality.BackCut) UI.Hud.Instance?.Flash("Back cut!", new Color("6FC3FF"), 0.8f);
+        if (lastHit?.Quality == HitQuality.Clean) UI.Hud.Instance?.Callout("Clean!", new Color("8FDC6A"), 0.6f);
+        else if (lastHit?.Quality == HitQuality.BackCut) UI.Hud.Instance?.Callout("Back cut!", new Color("6FC3FF"), 0.8f);
 
         if (HitStopGlobal.Value && HitStop.Value > 0)
         {

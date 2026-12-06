@@ -21,7 +21,15 @@ public sealed class GameState
     /// <summary>Stockpiled resources by id (e.g. "wood", "logs", "lumber").</summary>
     public Dictionary<string, double> Resources { get; set; } = new();
 
+    /// <summary>Seed of the generated map (0 = not chosen yet; picked when the world is first built).</summary>
+    public int WorldSeed { get; set; }
+    /// <summary>Edge length of the map (m). 0 = the current default (world.json).</summary>
+    public float WorldSize { get; set; }
+
+    /// <summary>Trees that exist as data: placed by hand, or generated trees someone has touched.</summary>
     public List<TreeData> Trees { get; set; } = new();
+    /// <summary>Generated trees (by source id) that have been claimed into <see cref="Trees"/> or removed.</summary>
+    public HashSet<int> ClaimedSources { get; set; } = new();
     public int NextTreeId { get; set; } = 1;
 
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;

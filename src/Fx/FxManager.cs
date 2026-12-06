@@ -25,6 +25,10 @@ public partial class FxManager : Node3D
     private static readonly CVar<bool> Mute = new CVar<bool>("audio.mute", false, "Mute all sound (volume is kept)", CVarFlags.Archive);
     private static readonly CVar<float> ChopPitchVariance = new CVar<float>("audio.chop_pitch_var", 0.08f, "Random pitch variation on chop sounds").WithRange(0f, 0.5f);
 
+    private static readonly CVar<float> CrownBurst = new CVar<float>("fx.crown_burst", 1f, "Size of the leaf/twig/dust burst when a crown hits the ground (0 = off)", CVarFlags.Archive).WithRange(0f, 2f);
+    private static readonly CVar<float> CrownSpeed = new CVar<float>("fx.crown_speed", 1f, "Launch speed multiplier of the crown burst").WithRange(0f, 5f);
+
+    private const int CrownPoolSize = 3;
     private const int ChipPoolSize = 12;
     private const int DustPoolSize = 6;
     private const int LeafPoolSize = 4;
@@ -37,7 +41,8 @@ public partial class FxManager : Node3D
     private readonly List<AudioStreamPlayer3D> _audio = new();
     private readonly Queue<RigidBody3D> _chunks = new();
     private readonly Queue<RigidBody3D> _branches = new();
-    private int _chipIndex, _dustIndex, _leafIndex, _audioIndex;
+    private readonly List<(GpuParticles3D Leaves, GpuParticles3D Twigs, GpuParticles3D Ring)> _crown = new();
+    private int _chipIndex, _dustIndex, _leafIndex, _audioIndex, _crownIndex;
 
     public override void _EnterTree() => Instance = this;
     public override void _ExitTree() { if (Instance == this) Instance = null; }
@@ -46,7 +51,6 @@ public partial class FxManager : Node3D
     {
         var chipMesh = new BoxMesh { Size = new Vector3(0.07f, 0.016f, 0.045f), Material = VertexColored() };
         var barkMesh = new BoxMesh { Size = new Vector3(0.05f, 0.012f, 0.04f), Material = VertexColored() };
-        var leafMesh = new BoxMesh { Size = new Vector3(0.11f, 0.008f, 0.07f), Material = VertexColored() };
         var dustMesh = new QuadMesh { Size = Vector2.One, Material = DustMaterial() };
 
         for (int i = 0; i < ChipPoolSize; i++)
@@ -72,15 +76,64 @@ public partial class FxManager : Node3D
             pm.ScaleCurve = new CurveTexture { Curve = curve };
             _dust.Add(dust);
         }
+        // Limbing: a branch comes off and its leaves burst out of the foliage, then settle fast.
+        var limbLeafMesh = new QuadMesh { Size = new Vector2(0.17f, 0.11f), Material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
         for (int i = 0; i < LeafPoolSize; i++)
         {
-            var leaves = MakeEmitter(leafMesh, 60, 4f, velocity: (1f, 4.5f), spread: 180f, gravity: 2.2f, collide: true);
+            var leaves = MakeEmitter(limbLeafMesh, 110, 3.5f, velocity: (3f, 8f), spread: 80f, gravity: 7f, collide: true);
             var pm = (ParticleProcessMaterial)leaves.ProcessMaterial;
+            pm.Direction = Vector3.Up;
             pm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere;
-            pm.DampingMin = 1f; pm.DampingMax = 2.5f;
-            pm.HueVariationMin = -0.04f; pm.HueVariationMax = 0.04f;
+            pm.DampingMin = 2.5f; pm.DampingMax = 5f;
+            pm.HueVariationMin = -0.05f; pm.HueVariationMax = 0.05f;
+            leaves.Explosiveness = 1f;
             _leaves.Add(leaves);
         }
+        // Crown impact: leaves blasted up and out (air drag slows them, then they settle), heavier twigs
+        // on real ballistic arcs, and a dust shockwave that rolls out along the ground.
+        var twigMesh = new BoxMesh { Size = new Vector3(0.3f, 0.035f, 0.035f), Material = VertexColored() };
+        // Unshaded: tumbling leaves show their shaded undersides half the time and read as black specks.
+        var bigLeafMesh = new QuadMesh { Size = new Vector2(0.2f, 0.13f), Material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
+        for (int i = 0; i < CrownPoolSize; i++)
+        {
+            var leaves = MakeEmitter(bigLeafMesh, 320, 4.5f, velocity: (3f, 11f), spread: 75f, gravity: 7f, collide: true);
+            var lpm = (ParticleProcessMaterial)leaves.ProcessMaterial;
+            lpm.Direction = Vector3.Up;
+            lpm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere;
+            lpm.DampingMin = 2.5f; lpm.DampingMax = 5f; // flat leaves catch the air
+            lpm.HueVariationMin = -0.05f; lpm.HueVariationMax = 0.05f;
+            leaves.Explosiveness = 1f;
+            leaves.VisibilityAabb = new Aabb(new Vector3(-25, -10, -25), new Vector3(50, 30, 50));
+
+            var twigs = MakeEmitter(twigMesh, 70, 4f, velocity: (4f, 10f), spread: 60f, gravity: 9.8f, collide: true);
+            var tpm = (ParticleProcessMaterial)twigs.ProcessMaterial;
+            tpm.Direction = Vector3.Up;
+            tpm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere;
+            tpm.DampingMin = 0.2f; tpm.DampingMax = 0.6f;
+            twigs.Explosiveness = 1f;
+            twigs.VisibilityAabb = leaves.VisibilityAabb;
+
+            var ring = MakeEmitter(dustMesh, 90, 3f, velocity: (5f, 9f), spread: 180f, gravity: -0.4f, collide: false);
+            var rpm = (ParticleProcessMaterial)ring.ProcessMaterial;
+            rpm.Direction = Vector3.Right;
+            rpm.Flatness = 1f; // stays in the ground plane: a shockwave, not a puff
+            rpm.EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box;
+            rpm.DampingMin = 4f; rpm.DampingMax = 6f;
+            rpm.ScaleMin = 2f; rpm.ScaleMax = 4.5f;
+            rpm.AngularVelocityMin = 0; rpm.AngularVelocityMax = 0;
+            var ramp = new Gradient();
+            ramp.SetColor(0, new Color(1, 1, 1, 0.8f));
+            ramp.SetColor(1, new Color(1, 1, 1, 0f));
+            rpm.ColorRamp = new GradientTexture1D { Gradient = ramp };
+            var curve = new Curve();
+            curve.AddPoint(new Vector2(0, 0.3f));
+            curve.AddPoint(new Vector2(1, 1f));
+            rpm.ScaleCurve = new CurveTexture { Curve = curve };
+            ring.Explosiveness = 1f;
+            ring.VisibilityAabb = leaves.VisibilityAabb;
+            _crown.Add((leaves, twigs, ring));
+        }
+
         for (int i = 0; i < AudioPoolSize; i++)
         {
             var player = new AudioStreamPlayer3D { UnitSize = 6f, MaxDistance = 90f, AttenuationFilterCutoffHz = 9000f };
@@ -281,14 +334,54 @@ public partial class FxManager : Node3D
         Fire(dust, point + Vector3.Up * 0.2f, Vector3.Up, Mathf.Clamp(0.35f + strength * 0.65f, 0.1f, 1f));
     }
 
+    /// <summary>
+    /// A falling crown smashes into the ground. <paramref name="center"/> = crown centre, <paramref name="ground"/> =
+    /// ground height under it, <paramref name="strength"/> ≈ impact speed / 8 (0.15–1.5), scaled by crown size.
+    /// </summary>
+    public void CrownImpact(Vector3 center, float ground, float radius, float strength, Color leaf, Color bark)
+    {
+        float size = CrownBurst.Value;
+        if (size <= 0) return;
+        using var _ = Profiler.Measure("Fx.Crown");
+        var (leaves, twigs, ring) = _crown[_crownIndex];
+        _crownIndex = (_crownIndex + 1) % CrownPoolSize;
+        float s = Mathf.Clamp(strength, 0.2f, 1.5f);
+        float speed = CrownSpeed.Value * (0.55f + 0.45f * s);
+        float amount = size * Mathf.Clamp(0.35f + radius / 4f, 0.35f, 1f) * Mathf.Clamp(0.5f + 0.5f * s, 0.5f, 1f);
+        radius = Mathf.Max(0.6f, radius);
+        // Burst from the lower half of the crown, where it meets the ground.
+        var origin = new Vector3(center.X, Mathf.Max(ground + 0.3f, Mathf.Min(center.Y, ground + radius * 0.6f)), center.Z);
+
+        var lpm = (ParticleProcessMaterial)leaves.ProcessMaterial;
+        lpm.EmissionSphereRadius = radius * 0.8f;
+        lpm.Color = leaf.Darkened(0.05f);
+        lpm.InitialVelocityMin = 3f * speed; lpm.InitialVelocityMax = 11f * speed;
+        Fire(leaves, origin, Vector3.Zero, amount);
+
+        var tpm = (ParticleProcessMaterial)twigs.ProcessMaterial;
+        tpm.EmissionSphereRadius = radius * 0.6f;
+        tpm.Color = bark.Darkened(0.1f);
+        tpm.InitialVelocityMin = 4f * speed; tpm.InitialVelocityMax = 10f * speed;
+        Fire(twigs, origin, Vector3.Zero, amount);
+
+        var rpm = (ParticleProcessMaterial)ring.ProcessMaterial;
+        rpm.EmissionBoxExtents = new Vector3(radius * 0.7f, 0.05f, radius * 0.7f);
+        rpm.Color = new Color("B8A584");
+        rpm.InitialVelocityMin = 5f * speed; rpm.InitialVelocityMax = 9f * speed;
+        Fire(ring, new Vector3(center.X, ground + 0.25f, center.Z), Vector3.Zero, amount);
+    }
+
+    /// <summary>Leafy burst out of a branch's foliage (limbing). Uses fx.crown_speed too.</summary>
     public void Leaves(Vector3 center, float radius, Color color)
     {
         var leaves = _leaves[_leafIndex];
         _leafIndex = (_leafIndex + 1) % LeafPoolSize;
         var pm = (ParticleProcessMaterial)leaves.ProcessMaterial;
-        pm.EmissionSphereRadius = Mathf.Max(0.5f, radius);
-        pm.Color = color;
-        Fire(leaves, center, Vector3.Up, 1f);
+        pm.EmissionSphereRadius = Mathf.Max(0.3f, radius * 0.6f);
+        pm.Color = color.Darkened(0.05f);
+        pm.InitialVelocityMin = 3f * CrownSpeed.Value;
+        pm.InitialVelocityMax = 8f * CrownSpeed.Value;
+        Fire(leaves, center, Vector3.Zero, 1f);
     }
 
     // ------------------------------------------------------------------ audio
@@ -364,5 +457,17 @@ public partial class FxManager : Node3D
         Instance.Chunk(pos, Vector3.Up, new Color("EBC98F"));
         Instance.ChopSound(pos, HitQuality.Clean);
         return "fx!";
+    }
+
+    [ConCommand("fx.crown_test", "Play a crown-hits-the-ground burst in front of the player: fx.crown_test [distance] [crown radius] [strength 0.15-1.5]")]
+    private static string CrownTest(float distance = 8f, float radius = 2.2f, float strength = 1f)
+    {
+        var p = Beaver.Player.PlayerController.Local;
+        if (p == null || Instance == null) return "No player/fx.";
+        var pos = p.GlobalPosition + (-p.Rig.YawBasis.Z) * distance;
+        float ground = Game.Instance.Sim.World.Height(pos.X, pos.Z);
+        Instance.CrownImpact(pos with { Y = ground + radius }, ground, radius, strength, new Color("4F7A3A"), new Color("5A4030"));
+        Instance.Thud(pos, strength);
+        return "crash!";
     }
 }

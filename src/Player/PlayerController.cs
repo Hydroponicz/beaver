@@ -25,6 +25,8 @@ public partial class PlayerController : CharacterBody3D
     private static readonly CVar<float> JumpBuffer = new CVar<float>("player.jump_buffer", 0.12f, "Jump pressed slightly early still counts (s)").WithRange(0f, 1f);
     private static readonly CVar<float> PushForce = new CVar<float>("player.push_force", 2000f, "Force (N) the player pushes physics objects with, e.g. logs. 0 = off").WithRange(0f, 100000f);
     private static readonly CVar<float> PushMaxSpeed = new CVar<float>("player.push_max_speed", 1.4f, "Pushed objects won't be shoved faster than this (m/s)").WithRange(0f, 50f);
+    private static readonly CVar<float> MaxSlope = new CVar<float>("player.max_slope", 46f, "Steepest slope you can walk up (degrees)").WithRange(5f, 89f);
+    private static readonly CVar<float> SnapLength = new CVar<float>("player.floor_snap", 0.5f, "Sticks you to the ground when walking down slopes (m)").WithRange(0f, 2f);
     private static readonly CVar<float> NoclipSpeed = new CVar<float>("player.noclip_speed", 15f, "Noclip fly speed (m/s)").WithRange(1f, 500f);
 
     private float _gravity;
@@ -36,6 +38,7 @@ public partial class PlayerController : CharacterBody3D
     public CameraRig Rig { get; private set; } = null!;
     public Beaver.Tools.AxeTool Axe { get; private set; } = null!;
     public Beaver.Tools.LogDragger Dragger { get; private set; } = null!;
+    public Knockdown Knockdown { get; private set; } = null!;
 
     /// <summary>Set by tools while in use: the body turns to face where the camera looks.</summary>
     public bool FaceCamera { get; set; }
@@ -45,6 +48,9 @@ public partial class PlayerController : CharacterBody3D
 
     /// <summary>Movement speed multiplier from dragging a heavy log.</summary>
     public float DragSpeedMultiplier { get; set; } = 1f;
+    /// <summary>Set while dragging: horizontal direction from the log toward you. Movement that way is cut by <see cref="LeashFactor"/>.</summary>
+    public Vector3 LeashDirection { get; set; }
+    public float LeashFactor { get; set; }
 
     /// <summary>Roughly chest height: origin for tool reach checks.</summary>
     public Vector3 Chest => GlobalPosition + Vector3.Up * 1.2f;
@@ -56,6 +62,10 @@ public partial class PlayerController : CharacterBody3D
         Local = this;
         _gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity").AsDouble();
         SpawnPoint = GlobalPosition;
+        FloorConstantSpeed = true; // same speed up and down hills
+        ApplyFloorSettings();
+        MaxSlope.Changed += ApplyFloorSettings;
+        SnapLength.Changed += ApplyFloorSettings;
 
         _collider = new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.35f, Height = 1.8f }, Position = new Vector3(0, 0.9f, 0) };
         AddChild(_collider);
@@ -71,23 +81,46 @@ public partial class PlayerController : CharacterBody3D
 
         CollisionLayer = Beaver.Core.Layers.Player;
         CollisionMask = Beaver.Core.Layers.World | Beaver.Core.Layers.Trees;
+        // Logs never carry you along (no riding a sliding log downhill); you just stand on them.
+        PlatformFloorLayers = Beaver.Core.Layers.World;
+        PlatformWallLayers = 0;
+        PlatformOnLeave = PlatformOnLeaveEnum.DoNothing;
 
         Axe = new Beaver.Tools.AxeTool { Name = "Axe" };
         AddChild(Axe);
         Dragger = new Beaver.Tools.LogDragger { Name = "Dragger" };
         AddChild(Dragger);
+        Knockdown = new Knockdown { Name = "Knockdown" };
+        Knockdown.Init(this, _body, 0.35f, 1.8f);
+        AddChild(Knockdown);
 
         Rig = new CameraRig { Name = "CameraRig" };
         Rig.Init(this, GetRid());
         AddChild(Rig);
         CameraRig.FirstPerson.Changed += UpdateBodyVisibility;
         UpdateBodyVisibility();
+        SetRenderLayer(this, Beaver.Core.RenderLayers.Player);
 
         Game.Instance.SetMouseCaptured(true);
     }
 
+    /// <summary>Moves every mesh under <paramref name="node"/> to a render layer (see <see cref="Beaver.Core.RenderLayers.Player"/>).</summary>
+    private static void SetRenderLayer(Node node, uint layer)
+    {
+        if (node is VisualInstance3D v and not Light3D) v.Layers = layer;
+        foreach (var child in node.GetChildren()) SetRenderLayer(child, layer);
+    }
+
+    private void ApplyFloorSettings()
+    {
+        FloorMaxAngle = Mathf.DegToRad(MaxSlope.Value);
+        FloorSnapLength = SnapLength.Value;
+    }
+
     public override void _ExitTree()
     {
+        MaxSlope.Changed -= ApplyFloorSettings;
+        SnapLength.Changed -= ApplyFloorSettings;
         CameraRig.FirstPerson.Changed -= UpdateBodyVisibility;
         if (Local == this) Local = null;
     }
@@ -120,7 +153,8 @@ public partial class PlayerController : CharacterBody3D
     {
         using var _ = Profiler.Measure("Player.Physics");
         float dt = (float)delta;
-        bool blocked = Game.Instance.GameplayInputBlocked;
+        bool down = Knockdown.IsDown;
+        bool blocked = Game.Instance.GameplayInputBlocked || down;
 
         Vector2 input = blocked ? Vector2.Zero
             : Godot.Input.GetVector(Actions.MoveLeft, Actions.MoveRight, Actions.MoveForward, Actions.MoveBack);
@@ -150,9 +184,15 @@ public partial class PlayerController : CharacterBody3D
             _coyoteTimer = 0;
         }
 
-        float control = IsOnFloor() ? 1f : AirControl.Value;
+        // Knocked down: no control. Thrown first, then you slide to a stop on the ground.
+        float control = down ? (IsOnFloor() ? 0.35f : 0f) : IsOnFloor() ? 1f : AirControl.Value;
         Vector3 horizontal = new(v.X, 0, v.Z);
         horizontal = horizontal.Lerp(wish * speed, 1f - Mathf.Exp(-Acceleration.Value * control * dt));
+        if (LeashDirection != Vector3.Zero)
+        {
+            float outward = horizontal.Dot(LeashDirection);
+            if (outward > 0f) horizontal -= LeashDirection * outward * LeashFactor;
+        }
         v.X = horizontal.X;
         v.Z = horizontal.Z;
         Velocity = v;
@@ -161,7 +201,8 @@ public partial class PlayerController : CharacterBody3D
 
         // Body faces movement in third person; faces the camera in first person.
         float targetYaw = Rotation.Y;
-        if (Rig.IsFirstPerson || FaceCamera) targetYaw = Rig.Yaw;
+        if (down) targetYaw = Rotation.Y;
+        else if (Rig.IsFirstPerson || FaceCamera) targetYaw = Rig.Yaw;
         else if (wish.LengthSquared() > 0.01f) targetYaw = Mathf.Atan2(-wish.X, -wish.Z);
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, targetYaw, 1f - Mathf.Exp(-TurnSpeed.Value * dt)), 0);
 
@@ -234,6 +275,17 @@ public partial class PlayerController : CharacterBody3D
     /// at the contact point, so round logs roll away and heavy ones move slowly. Presentation-side
     /// physics only (logs aren't sim state yet).
     /// </summary>
+    /// <summary>True if the last move ended standing on this body.</summary>
+    public bool IsStandingOn(GodotObject body)
+    {
+        for (int i = 0; i < GetSlideCollisionCount(); i++)
+        {
+            var col = GetSlideCollision(i);
+            if (col.GetCollider() == body && col.GetNormal().Y > 0.5f) return true;
+        }
+        return false;
+    }
+
     private void PushBodies(Vector3 wish, float dt)
     {
         if (PushForce.Value <= 0f || wish.LengthSquared() < 0.01f) return;

@@ -5,6 +5,8 @@ public enum HitQuality { Normal, Clean, BackCut }
 
 public sealed record TreeSpawned(int TreeId) : SimEvent;
 public sealed record TreeRemoved(int TreeId) : SimEvent;
+/// <summary>A generated forest tree became real sim data (first touch). Its view switches from the virtual id to TreeId.</summary>
+public sealed record TreeClaimed(int SourceId, int TreeId) : SimEvent;
 public sealed record TreesCleared : SimEvent;
 
 /// <summary>An axe/saw hit landed. PieceStart identifies which piece was hit.</summary>

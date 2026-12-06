@@ -59,11 +59,29 @@ public static class TrunkMeshBuilder
         if (end <= start) return b.ToMesh();
         int sectors = g.Sectors;
 
-        // Choose which band boundaries need a ring of vertices.
+        // Choose which band boundaries need a ring of vertices: around cut bands, plus one band of
+        // margin on each side, so the long untouched faces above/below a notch start from a full-radius
+        // ring (otherwise they lean in toward the notch all the way up the tree).
+        bool Cut(int band) => band >= start && band < end && !g.IsBandPristine(band);
         var rings = new List<int> { start };
         for (int k = start + 1; k < end; k++)
-            if (!g.IsBandPristine(k - 1) || !g.IsBandPristine(k)) rings.Add(k);
+            if (Cut(k - 2) || Cut(k - 1) || Cut(k) || Cut(k + 1)) rings.Add(k);
         rings.Add(end);
+
+        // A face is cut wood only if one of the bands it covers is cut on its two sides.
+        bool FaceCut(int k0, int k1, int s0, int s1, out float minRatio)
+        {
+            minRatio = 1f;
+            bool any = false;
+            for (int k = k0; k < k1; k++)
+            {
+                if (g.IsBandPristine(k)) continue;
+                float orig = g.OriginalRadiusAtHeight((k + 0.5f) * g.BandHeight);
+                float r = MathF.Min(g.Get(k, s0), g.Get(k, s1));
+                if (r < orig - CutEpsilon) { any = true; minRatio = MathF.Min(minRatio, r / orig); }
+            }
+            return any;
+        }
 
         float RingRadius(int k, int s)
         {
@@ -81,16 +99,13 @@ public static class TrunkMeshBuilder
         for (int i = 0; i < rings.Count - 1; i++)
         {
             int k0 = rings[i], k1 = rings[i + 1];
-            float orig0 = g.OriginalRadiusAtHeight(k0 * g.BandHeight);
-            float orig1 = g.OriginalRadiusAtHeight(k1 * g.BandHeight);
             for (int s = 0; s < sectors; s++)
             {
                 int s1 = (s + 1) % sectors;
                 float r00 = RingRadius(k0, s), r01 = RingRadius(k0, s1), r10 = RingRadius(k1, s), r11 = RingRadius(k1, s1);
                 Vector3 a = P(k0, s, r00), bb = P(k0, s1, r01), c = P(k1, s, r10), d = P(k1, s1, r11);
 
-                bool cut = r00 < orig0 - CutEpsilon || r01 < orig0 - CutEpsilon || r10 < orig1 - CutEpsilon || r11 < orig1 - CutEpsilon;
-                float minRatio = MathF.Min(MathF.Min(r00, r01) / orig0, MathF.Min(r10, r11) / orig1);
+                bool cut = FaceCut(k0, k1, s, s1, out float minRatio);
                 Color col = !cut ? Shade(colors.Bark, seed, s, k0)
                     : minRatio < 0.4f ? colors.Wood.Lerp(colors.Heart, 0.6f)
                     : Shade(colors.Wood, seed, s, k0, 0.04f);

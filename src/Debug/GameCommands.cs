@@ -84,10 +84,49 @@ public static class GameCommands
     private static string DeleteSave(string slot) =>
         Game.Instance.Saves.Delete(slot) ? $"Deleted '{slot}'." : $"No save '{slot}'.";
 
-    [ConCommand("newgame", "Reset the world to a fresh state (does not touch save files)")]
-    private static string NewGame()
+    [ConCommand("newgame", "Start a fresh world (does not touch save files): newgame [seed] [size m]. No seed = random")]
+    private static string NewGame(int seed = 0, float size = 0)
     {
-        Sim.LoadState(new GameState());
-        return "Started a fresh world.";
+        Sim.LoadState(new GameState { WorldSeed = seed, WorldSize = size });
+        var world = Sim.World; // picks a random seed if 0 and generates
+        return $"Started a fresh world: seed {world.Seed}, {world.Size:0} m.";
+    }
+
+    [ConCommand("world.info", "Seed, size and height range of the generated map, and the ground under you")]
+    private static string WorldInfo()
+    {
+        var w = Sim.World;
+        var p = Beaver.Player.PlayerController.Local?.GlobalPosition ?? Godot.Vector3.Zero;
+        return $"Seed {w.Seed}, {w.Size:0} × {w.Size:0} m, cell {w.Cell} m, heights {w.MinHeight:0}..{w.MaxHeight:0} m\n" +
+               $"You: {p.X:0}, {p.Y:0.0}, {p.Z:0}  ground {w.Height(p.X, p.Z):0.0} m, slope {w.Slope(p.X, p.Z):0}°, " +
+               $"{w.DistanceToYard(p.X, p.Z):0} m from the yard, forest density {w.Forest.Density(p.X, p.Z) * 1000:0.0}/1000 m²";
+    }
+
+    [ConCommand("world.stats", "How steep and how high the map is (share of ground per slope band)")]
+    private static string WorldStats()
+    {
+        var w = Sim.World;
+        int[] bands = new int[5]; // <15, 15-25, 25-35, 35-45, 45+
+        int n = 0;
+        for (float z = w.Origin; z <= -w.Origin; z += 8f)
+        for (float x = w.Origin; x <= -w.Origin; x += 8f)
+        {
+            float s = w.Slope(x, z);
+            bands[s < 15 ? 0 : s < 25 ? 1 : s < 35 ? 2 : s < 45 ? 3 : 4]++;
+            n++;
+        }
+        string Pct(int i) => $"{100f * bands[i] / n:0}%";
+        return $"Slopes: <15° {Pct(0)}, 15-25° {Pct(1)}, 25-35° {Pct(2)}, 35-45° {Pct(3)}, 45°+ {Pct(4)} (walkable up to {Godot.Mathf.RoundToInt(46)}°)\n" +
+               $"Heights {w.MinHeight:0}..{w.MaxHeight:0} m";
+    }
+
+    [ConCommand("world.tp", "Teleport onto the ground: world.tp <x> <z>")]
+    private static string WorldTp(float x, float z)
+    {
+        var player = Beaver.Player.PlayerController.Local;
+        if (player == null) return "No player.";
+        player.GlobalPosition = new Godot.Vector3(x, Sim.World.Height(x, z) + 0.2f, z);
+        player.Velocity = Godot.Vector3.Zero;
+        return $"Teleported to {x:0}, {z:0} (ground {Sim.World.Height(x, z):0.0} m).";
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using Beaver.Core;
 using Beaver.Debugging;
 using Beaver.Input;
@@ -20,12 +21,16 @@ public partial class LogDragger : Node
     private static readonly CVar<float> Reach = new CVar<float>("drag.reach", 2.6f, "How far you can tie a rope to a log from (m)").WithRange(0.5f, 10f);
     private static readonly CVar<float> RopeLength = new CVar<float>("drag.rope", 2.0f, "Rope length (m). Grabbing from farther away uses that distance").WithRange(0.3f, 10f);
     private static readonly CVar<float> HandHeight = new CVar<float>("drag.hand_height", 1.0f, "Height of the hand holding the rope (m). Higher lifts the tied end more").WithRange(0f, 2f);
-    private static readonly CVar<float> Stiffness = new CVar<float>("drag.stiffness", 3500f, "Rope stretchiness: pull (N) per m of stretch").WithRange(0f, 100000f);
+    private static readonly CVar<float> Stiffness = new CVar<float>("drag.stiffness", 6000f, "Rope stretchiness: pull (N) per m of stretch").WithRange(0f, 100000f);
     private static readonly CVar<float> Damping = new CVar<float>("drag.damping", 450f, "Rope damping (N per m/s)").WithRange(0f, 20000f);
-    private static readonly CVar<float> MaxForce = new CVar<float>("drag.max_force", 5000f, "Strongest pull (N). Upgrades raise this", CVarFlags.Cheat).WithRange(0f, 1000000f);
-    private static readonly CVar<float> Break = new CVar<float>("drag.break", 1.6f, "Let go when the rope is stretched this far past its length (m), e.g. log snagged").WithRange(0.1f, 20f);
+    private static readonly CVar<float> MaxForce = new CVar<float>("drag.max_force", 9000f, "Strongest pull (N). Upgrades raise this", CVarFlags.Cheat).WithRange(0f, 1000000f);
+    private static readonly CVar<float> Break = new CVar<float>("drag.break", 2.4f, "Rope snaps when stretched this far past its length (m). You can't walk it that far yourself (leash); only a log yanked away does it").WithRange(0.1f, 20f);
     private static readonly CVar<float> HeavyMass = new CVar<float>("drag.heavy", 900f, "Mass (kg) at which you are slowed the most").WithRange(1f, 100000f);
     private static readonly CVar<float> Slowest = new CVar<float>("drag.slowest", 0.45f, "Walk speed multiplier when dragging a heavy log").WithRange(0.05f, 1f);
+    private static readonly CVar<float> Leash = new CVar<float>("drag.leash", 1f, "1 = you can't walk away from a log that won't follow (stops where the pull maxes out); 0 = off").WithRange(0f, 1f);
+    private static readonly CVar<float> StuckTime = new CVar<float>("drag.stuck_time", 1.2f, "Seconds a log must refuse to move at full pull before 'too heavy' shows").WithRange(0.1f, 10f);
+    private static readonly CVar<float> SkidFriction = new CVar<float>("drag.skid_friction", 0.45f, "Friction of a log while dragged (lying logs: 0.9). Applies from the next grab").WithRange(0f, 2f);
+    private static readonly CVar<float> CapacityMargin = new CVar<float>("drag.capacity_margin", 1.35f, "Pull must beat ground friction by this factor to drag at a useful pace. Sets the 'too heavy' line on the timber card").WithRange(1f, 3f);
     private static readonly CVar<float> RopeThickness = new CVar<float>("drag.rope_thickness", 0.035f, "Rope radius (visual, m)").WithRange(0.005f, 0.2f);
 
     private PlayerController _player = null!;
@@ -37,6 +42,21 @@ public partial class LogDragger : Node
     public TreePiece? Candidate { get; private set; }
     public TreePiece? Dragged { get; private set; }
     public bool IsDragging => Dragged != null;
+
+    // ---- weight classes (shared with the timber card)
+    /// <summary>Up to this mass a log barely slows you.</summary>
+    public static double LightMass => HeavyMass.Value * 0.4;
+    /// <summary>Heaviest log you can drag over flat ground at a useful pace (measured: logs start to slide at ~0.45 × weight of pull).</summary>
+    public static double Capacity => MaxForce.Value / (9.81 * Math.Max(0.05, SkidFriction.Value) * CapacityMargin.Value);
+    public static Beaver.Sim.Trees.WeightClass ClassOf(double mass) => Beaver.Sim.Trees.LogInfo.Classify(mass, LightMass, Capacity);
+    /// <summary>Walking speed multiplier while dragging this mass.</summary>
+    public static float SpeedFor(double mass) => Mathf.Lerp(1f, Slowest.Value, Mathf.Clamp((float)(mass / HeavyMass.Value), 0f, 1f));
+    /// <summary>The log won't budge even at full pull (too heavy for here, or snagged).</summary>
+    public bool Stuck => IsDragging && _stuckTimer >= StuckTime.Value;
+    private float _stuckTimer;
+    private PhysicsMaterial? _savedMaterial;
+    /// <summary>Stretch (m past the rope length) at which the pull is at its strongest.</summary>
+    private float FullPullStretch => Mathf.Min(MaxForce.Value / Mathf.Max(1f, Stiffness.Value), Break.Value * 0.75f);
     /// <summary>Where the rope is tied, in the log's local frame.</summary>
     private Vector3 _grabLocal;
 
@@ -73,7 +93,7 @@ public partial class LogDragger : Node
 
     public override void _Process(double delta)
     {
-        bool blocked = Game.Instance.GameplayInputBlocked;
+        bool blocked = Game.Instance.GameplayInputBlocked || _player.Knockdown.IsDown;
         if (IsDragging)
         {
             Candidate = null;
@@ -114,6 +134,11 @@ public partial class LogDragger : Node
     public void Grab(TreePiece piece, Vector3 grabLocal)
     {
         Dragged = piece;
+        // A dragged log skids on its lifted end instead of lying flat: less friction (restored on release).
+        _savedMaterial = piece.PhysicsMaterialOverride;
+        // A fresh log often lies with its butt against its own stump and hooks on it. Let it slide past.
+        if (Beaver.Trees.TreeManager.Instance?.View(piece.TreeId) is { } stump) piece.AddCollisionExceptionWith(stump.Body);
+        piece.PhysicsMaterialOverride = new PhysicsMaterial { Friction = SkidFriction.Value, Bounce = _savedMaterial?.Bounce ?? 0.05f };
         _grabLocal = grabLocal;
         _ropeLength = Mathf.Max(RopeLength.Value, Hand.DistanceTo(piece.ToGlobal(grabLocal)));
         piece.Sleeping = false;
@@ -127,9 +152,12 @@ public partial class LogDragger : Node
     public void Release(string reason = "let go")
     {
         if (Dragged != null) Log.Debug($"Released log ({reason})");
+        if (Dragged != null && IsInstanceValid(Dragged) && _savedMaterial != null) Dragged.PhysicsMaterialOverride = _savedMaterial;
+        _savedMaterial = null;
         Dragged = null;
         if (IsInstanceValid(_rope)) _rope.Visible = false;
-        if (IsInstanceValid(_player)) _player.DragSpeedMultiplier = 1f;
+        if (IsInstanceValid(_player)) { _player.DragSpeedMultiplier = 1f; _player.LeashDirection = Vector3.Zero; }
+        _stuckTimer = 0f;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -145,9 +173,24 @@ public partial class LogDragger : Node
         float stretch = dist - _ropeLength;
         if (stretch > Break.Value) { Release($"rope stretched {stretch:0.0} m past its length"); return; }
 
-        float heavy = Mathf.Clamp(log.Mass / HeavyMass.Value, 0f, 1f);
-        _player.DragSpeedMultiplier = Mathf.Lerp(1f, Slowest.Value, heavy);
+        _player.DragSpeedMultiplier = SpeedFor(log.Mass);
+
+        // Leash: the farther past full pull, the less you can walk away from the tie point.
+        float full = FullPullStretch;
+        var away = new Vector3(toHand.X, 0, toHand.Z);
+        if (Leash.Value > 0f && stretch > full * 0.5f && away.LengthSquared() > 1e-4f)
+        {
+            _player.LeashDirection = away.Normalized();
+            _player.LeashFactor = Mathf.Clamp((stretch - full * 0.5f) / (full * 0.5f), 0f, 1f) * Leash.Value;
+        }
+        else _player.LeashDirection = Vector3.Zero;
+
+        float dt = (float)GetPhysicsProcessDeltaTime();
+        bool straining = stretch >= full * 0.9f && log.LinearVelocity.Length() < 0.25f;
+        _stuckTimer = straining ? _stuckTimer + dt : Mathf.Max(0f, _stuckTimer - dt * 2f);
         if (stretch <= 0f || dist < 1e-4f) return; // slack rope pulls nothing
+        // Standing on the log you're dragging: the rope would pull the log along under you (free sledding).
+        if (_player.IsStandingOn(log)) return;
 
         Vector3 dir = toHand / dist;
         Vector3 com = log.ToGlobal(log.CenterOfMass);
@@ -216,7 +259,7 @@ public partial class LogDragger : Node
         {
             float rope = d.Hand.DistanceTo(log.ToGlobal(d._grabLocal));
             var com = log.ToGlobal(log.CenterOfMass);
-            return $"Dragging {log.Name}: {log.Mass:0} kg, center {com.X:0.0}, {com.Y:0.00}, {com.Z:0.0}, speed {log.LinearVelocity.Length():0.0} m/s, rope {rope:0.0}/{d._ropeLength:0.0} m, walk x{PlayerController.Local!.DragSpeedMultiplier:0.00}, touching: {string.Join(", ", System.Linq.Enumerable.Select(log.GetCollidingBodies(), b => b.Name))}";
+            return $"Dragging {log.Name}: {log.Mass:0} kg, center {com.X:0.0}, {com.Y:0.00}, {com.Z:0.0}, speed {log.LinearVelocity.Length():0.0} m/s, rope {rope:0.0}/{d._ropeLength:0.0} m (full pull at +{d.FullPullStretch:0.0}){(d.Stuck ? " STUCK" : "")}, walk x{PlayerController.Local!.DragSpeedMultiplier:0.00}{(PlayerController.Local!.IsStandingOn(log) ? ", YOU STAND ON IT (no pull)" : "")}, touching: {string.Join(", ", System.Linq.Enumerable.Select(log.GetCollidingBodies(), b => b.Name == "Body" ? $"{b.GetParent().Name}" : (string)b.Name))}";
         }
         return d.Candidate is { } c ? $"Could grab {c.Name} ({c.Mass:0} kg)" : "Nothing in reach.";
     }
@@ -241,7 +284,10 @@ public partial class LogDragger : Node
         // Step up to that end (just past it) so the rope starts slack, and tie it near the end.
         Vector3 endPos = nearA ? a : b, other = nearA ? b : a;
         Vector3 outward = new Vector3(endPos.X - other.X, 0, endPos.Z - other.Z).Normalized();
-        p.GlobalPosition = new Vector3(endPos.X, p.GlobalPosition.Y, endPos.Z) + outward * 1.2f;
+        var stand = new Vector3(endPos.X, 0, endPos.Z) + outward * 1.2f;
+        stand.Y = Game.Instance.Sim.World.Height(stand.X, stand.Z) + 0.1f; // onto the terrain, not into it
+        p.GlobalPosition = stand;
+        p.Velocity = Vector3.Zero;
         p.Dragger.Grab(best, new Vector3(best.Radius, nearA ? start + 0.25f : end - 0.25f, 0));
         return $"Grabbed {best.Name} by the {(nearA ? "butt" : "top")} end, at {endPos.X:0.0}, {endPos.Z:0.0}";
     }

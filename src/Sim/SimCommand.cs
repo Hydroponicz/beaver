@@ -15,6 +15,8 @@ public sealed class SimContext
 {
     public Simulation Sim { get; }
     public GameState State => Sim.State;
+    /// <summary>The generated map (terrain + forest) for the current state's seed.</summary>
+    public Beaver.Sim.World.WorldMap World => Sim.World;
     /// <summary>The player who issued the current command (-1 for systems/world).</summary>
     public int PlayerId { get; internal set; } = -1;
 

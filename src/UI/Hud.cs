@@ -53,6 +53,8 @@ public partial class Hud : CanvasLayer
         _flash.Modulate = new Color(1, 1, 1, 0);
         root.AddChild(_flash);
 
+        root.AddChild(new Compass { Name = "Compass" });
+
         // Money, top-right. Counts up toward the real value and pops on income.
         _money = MakeLabel(30);
         _money.HorizontalAlignment = HorizontalAlignment.Right;
@@ -64,6 +66,7 @@ public partial class Hud : CanvasLayer
         _moneyShown = Game.Instance.Sim.State.Money;
         Game.Instance.Events.Subscribe<MoneyChanged>(OnMoneyChanged);
 
+        root.AddChild(new LogInfoCard { Name = "LogInfoCard" });
         root.AddChild(new Hints { Name = "Hints" });
     }
 
@@ -111,7 +114,9 @@ public partial class Hud : CanvasLayer
         var dragger = PlayerController.Local?.Dragger;
         string text = "";
         if (!blocked && dragger?.IsDragging == true)
-            text = $"[{InputPrompts.For(Actions.Interact)}] Let go";
+            text = dragger.Stuck
+                ? $"It won't budge: too heavy or snagged. Pull from another angle or buck it shorter    [{InputPrompts.For(Actions.Interact)}] Let go"
+                : $"[{InputPrompts.For(Actions.Interact)}] Let go";
         else if (!blocked)
         {
             if (hasTarget) text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";
@@ -127,7 +132,15 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    /// <summary>Short center-screen feedback ("Clean!", "TIMBER!").</summary>
+    private static readonly Beaver.Debugging.CVar<bool> Callouts = new("ui.callouts", false, "Center-screen callouts like 'Clean!', 'TIMBER!', 'Bucked!', 'Limbed!', 'Knocked down!' (off per producer: quests/missions will replace them)", Beaver.Debugging.CVarFlags.Archive);
+
+    /// <summary>A reward/achievement-style callout. Off unless <c>ui.callouts</c> is on.</summary>
+    public void Callout(string text, Color color, float seconds)
+    {
+        if (Callouts.Value) Flash(text, color, seconds);
+    }
+
+    /// <summary>Short center-screen message.</summary>
     public void Flash(string text, Color color, float seconds)
     {
         _flash.Text = text;

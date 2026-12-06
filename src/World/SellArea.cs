@@ -17,6 +17,11 @@ public partial class SellArea : Node3D
 {
     public static SellArea? Instance { get; private set; }
 
+    private static readonly CVar<bool> Beacon = new("ui.yard_beacon", true, "Soft light column over the log yard, visible from far away (fades out up close)", CVarFlags.Archive);
+    private static readonly CVar<float> BeaconNear = new CVar<float>("ui.yard_beacon_near", 30f, "The beacon is invisible within this distance and fades in over the next 40 m").WithRange(0f, 10000f);
+    private MeshInstance3D _beacon = null!;
+    private StandardMaterial3D _beaconMat = null!;
+
     private static readonly CVar<bool> Enabled = new("sell.enabled", true, "Logs dropped in the log yard are sold automatically");
 
     /// <summary>Size of the yard on the ground (X by Z, m).</summary>
@@ -36,6 +41,31 @@ public partial class SellArea : Node3D
             MaterialOverride = dirt,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
+
+        // Beacon: a soft light column to steer by from the mountains. Ignores fog so it reads at any range.
+        var fade = new Gradient();
+        fade.SetColor(0, new Color(1, 1, 1, 0f));   // top
+        fade.SetColor(1, new Color(1, 1, 1, 1f));   // bottom
+        _beaconMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DisableFog = true,
+            AlbedoColor = new Color(1f, 0.85f, 0.4f, 0f),
+            AlbedoTexture = new GradientTexture2D { Gradient = fade, FillFrom = new Vector2(0, 0), FillTo = new Vector2(0, 1), Width = 4, Height = 64 },
+        };
+        _beacon = new MeshInstance3D
+        {
+            Name = "Beacon",
+            Mesh = new CylinderMesh { TopRadius = 1.2f, BottomRadius = 0.7f, Height = 120f, RadialSegments = 12, Rings = 1, CapTop = false, CapBottom = false },
+            Position = new Vector3(0, 60f, 0),
+            MaterialOverride = _beaconMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Layers = RenderLayers.Markers,
+            Visible = false,
+        };
+        AddChild(_beacon);
 
         // Corner posts and a painted border so the edge reads from a distance.
         var post = new StandardMaterial3D { AlbedoColor = new Color("D9A441"), Roughness = 0.9f };
@@ -73,6 +103,22 @@ public partial class SellArea : Node3D
     {
         var local = ToLocal(world);
         return Mathf.Abs(local.X) <= Size.X * 0.5f && Mathf.Abs(local.Z) <= Size.Y * 0.5f && local.Y < 4f;
+    }
+
+    public override void _Process(double delta)
+    {
+        // Fade the beacon in with distance: nothing at the yard, full strength out in the forest.
+        var cam = GetViewport().GetCamera3D();
+        float a = 0f;
+        if (Beacon.Value && cam != null)
+        {
+            float d = new Vector2(cam.GlobalPosition.X - GlobalPosition.X, cam.GlobalPosition.Z - GlobalPosition.Z).Length();
+            a = Mathf.Clamp((d - BeaconNear.Value) / 40f, 0f, 1f) * 0.8f;
+            float w = Mathf.Max(1f, d / 90f); // keeps a readable width from the far mountains
+            _beacon.Scale = new Vector3(w, 1f, w);
+        }
+        _beacon.Visible = a > 0.01f;
+        _beaconMat.AlbedoColor = _beaconMat.AlbedoColor with { A = a };
     }
 
     public override void _PhysicsProcess(double delta)

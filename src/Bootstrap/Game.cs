@@ -124,6 +124,11 @@ public partial class Game : Node
         if (f == null) { Log.Error($"Missing {trees}"); return; }
         int n = Beaver.Sim.Trees.TreeSpeciesDb.LoadJson(f.GetAsText());
         Log.Debug($"Loaded {n} tree species.");
+
+        const string world = "res://data/world.json";
+        using var w = FileAccess.Open(world, FileAccess.ModeFlags.Read);
+        if (w == null) Log.Warn($"Missing {world}, using built-in world settings");
+        else Beaver.Sim.World.WorldParams.Current = Beaver.Sim.World.WorldParams.FromJson(w.GetAsText());
     }
 
     public override void _Notification(int what)
