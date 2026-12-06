@@ -21,7 +21,7 @@ public partial class Knockdown : Node
     private static readonly CVar<float> HitSpeed = new CVar<float>("player.knock_speed", 4.0f, "A log of player.knock_ref_mass moving toward you faster than this (m/s) knocks you down. Heavier logs need less speed").WithRange(0.1f, 50f);
     private static readonly CVar<float> RefMass = new CVar<float>("player.knock_ref_mass", 400f, "Hit severity = speed × sqrt(mass / this). A 4× heavier log hits as hard at half the speed").WithRange(1f, 100000f);
     private static readonly CVar<float> MaxWeight = new CVar<float>("player.knock_max_weight", 1.6f, "Cap on how much a heavy log's mass multiplies its hit (1.6 = a 1 t+ log knocks you down at 4.0/1.6 = 2.5 m/s)").WithRange(1f, 10f);
-    private static readonly CVar<bool> RopeSafe = new("player.knock_rope_safe", true, "The log on your rope never knocks you down");
+    private static readonly CVar<bool> RopeSafe = new("player.knock_rope_safe", true, "Logs on your ropes never knock you down");
     private static readonly CVar<float> RopeGrace = new CVar<float>("player.knock_rope_grace", 1.5f, "...nor for this long after you let go of it (s)").WithRange(0f, 10f);
     private static readonly CVar<float> MinMass = new CVar<float>("player.knock_min_mass", 60f, "Lighter logs than this (kg) never knock you down").WithRange(0f, 10000f);
     private static readonly CVar<bool> FallingTrees = new("player.knock_felling", true, "A falling tree landing on you knocks you down too");
@@ -41,8 +41,6 @@ public partial class Knockdown : Node
     private double _downLeft, _graceLeft, _getUpLeft;
     private Vector3 _fallDir = Vector3.Forward; // world, horizontal: the way you fall
     private float _tilt; // 0 upright .. 1 flat
-    private TreePiece? _ropeLog; // last log on your rope
-    private double _sinceRope;
     private float _spin, _spinRate, _airTime; // tumble while thrown (radians about the fall axis)
 
     /// <summary>On the ground (or getting up): no moving, chopping or dragging.</summary>
@@ -63,8 +61,6 @@ public partial class Knockdown : Node
     public override void _PhysicsProcess(double delta)
     {
         using var _ = Profiler.Measure("Player.Knockdown");
-        if (_player.Dragger.Dragged is { } dragged) { _ropeLog = dragged; _sinceRope = 0; }
-        else _sinceRope += delta;
         if (_downLeft > 0)
         {
             _downLeft -= delta;
@@ -126,7 +122,7 @@ public partial class Knockdown : Node
             float weight = Mathf.Clamp(Mathf.Sqrt(log.Mass / RefMass.Value), 0.5f, MaxWeight.Value);
             // The log on your own rope follows you around: it has to come in a lot faster to count.
             // The log you're hauling (or just let go of) is yours to manage: it never knocks you down.
-            if (RopeSafe.Value && log == _ropeLog && _sinceRope < RopeGrace.Value) continue;
+            if (RopeSafe.Value && _player.Dragger.HeldWithin(log, RopeGrace.Value)) continue;
             float need = HitSpeed.Value;
 
             var flat = v with { Y = 0 };

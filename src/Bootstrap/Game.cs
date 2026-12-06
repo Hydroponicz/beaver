@@ -129,6 +129,11 @@ public partial class Game : Node
         using var w = FileAccess.Open(world, FileAccess.ModeFlags.Read);
         if (w == null) Log.Warn($"Missing {world}, using built-in world settings");
         else Beaver.Sim.World.WorldParams.Current = Beaver.Sim.World.WorldParams.FromJson(w.GetAsText());
+
+        const string upgrades = "res://data/upgrades.json";
+        using var u = FileAccess.Open(upgrades, FileAccess.ModeFlags.Read);
+        if (u == null) Log.Error($"Missing {upgrades}");
+        else Log.Debug($"Loaded {Beaver.Sim.UpgradeDb.LoadJson(u.GetAsText())} upgrades.");
     }
 
     public override void _Notification(int what)

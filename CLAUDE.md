@@ -35,22 +35,22 @@ project.godot, Beaver.csproj     Godot 4.7.2 C# project (Godot.NET.Sdk 4.7.2, ne
 scenes/Main.tscn                 Entry scene (GameWorld)
 debug/                           autoexec.cfg + quick_commands.cfg (dev console scripts, shipped)
 src/Core/        PURE C#         Log, EventBus, Profiler, NumberFormat
-src/Sim/         PURE C#         GameState, Simulation (fixed tick), commands, events, Economy
+src/Sim/         PURE C#         GameState, Simulation (fixed tick), commands, events, Economy, Upgrades (UpgradeDb + buy command)
 src/Save/        PURE C#         SaveSystem (JSON, atomic writes, .bak, migrations)
 src/DevConsole/  PURE C#         Console engine: [ConCommand], CVar<T>, parser, autocomplete
 src/Bootstrap/   Godot           Game autoload (owns everything), KeyBinds
 src/Input/       Godot           Actions, InputSetup (default bindings), InputDevices, InputPrompts, Rumble
 src/Debug/       Godot           Console UI, perf overlay, engine/game console commands
 src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person), Knockdown (moving logs knock you over)
-src/World/       Godot           GameWorld (builds the scene from the generated map), TerrainView (chunked LOD terrain + collision), SellArea (log yard)
+src/World/       Godot           GameWorld (builds the scene from the generated map), TerrainView (chunked LOD terrain + collision), SellArea (log yard), ToolShed (opens the shop)
 src/Trees/       Godot           TrunkMeshBuilder, BranchMeshBuilder, TreeView (standing), TreePiece (log), TreeManager, FellingGuide,
                                  ForestView (MultiMesh forest streaming + full-tree proxies), TreePrototypes (shared variant meshes)
 src/Tools/       Godot           AxeTool (swing state machine), ChopTargeting (raycast + aim assist), LogDragger (drag logs by the end)
 src/Fx/          Godot           FxManager (pooled particles/audio), SynthSounds (placeholder audio)
-src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints), LogInfoCard (size/weight/value card + bucking preview), Compass (log yard marker)
+src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints), LogInfoCard (size/weight/value card + bucking preview), Compass (log yard marker), ShopMenu (upgrade shop)
 src/Sim/Trees/   PURE C#         TrunkGrid, Branches, TreeData, species db, ChopRules cvars, LogPricing, LogInfo (mass/value/weight class/split), tree commands/events
 src/Sim/World/   PURE C#         Noise, WorldParams, WorldMap (heightfield from seed), ForestGen (deterministic trees), TreeClaims
-data/            JSON            trees.json (species + branches), hints.json, world.json (map generation). Needs an export include filter before shipping.
+data/            JSON            trees.json (species + branches), hints.json, world.json (map generation), upgrades.json (shop tracks + prices). Needs an export include filter before shipping.
 tests/Beaver.Tests               xUnit tests for the PURE folders (has .gdignore)
 docs/                            Design docs
 ```

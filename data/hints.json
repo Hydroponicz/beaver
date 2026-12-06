@@ -12,6 +12,8 @@
     { "id": "guide_off",                       "text": "You've got the hang of felling! The guide arrows are off now. Turn them back on any time with guide.felling 2 (settings menu later)." },
     { "id": "drag",     "until": "dragged",    "text": "Press [{interact}] on a lying log to tie a rope to it and drag it. Tie it near an end to pull it straight. Press again to let go." },
     { "id": "sell",     "until": "sold",       "text": "Drag logs into the LOG YARD behind camp to sell them. Limbed logs pay more!" },
-    { "id": "limbed",                          "text": "Limbed! Chop across the log to cut it shorter, and walk into logs to roll them out of the way." }
+    { "id": "limbed",                          "text": "Limbed! Chop across the log to cut it shorter, and walk into logs to roll them out of the way." },
+    { "id": "ropes",                           "text": "Two logs on two ropes! They share your pull, so heavy ones slow you more. Aim at a roped log and press [{interact}] to untie just that one; aim at nothing to let go of all." },
+    { "id": "shop",     "until": "shop_opened", "maxSeconds": 20, "text": "First sale! Spend your money at the TOOL SHED next to the log yard: press [{interact}] there for a sharper axe, a lighter handle or a stronger rope." }
   ]
 }

@@ -29,6 +29,12 @@ public partial class TreeManager : Node3D
     private static readonly CVar<float> LandShake = new CVar<float>("tree.land_shake", 0.55f, "Camera shake when a tree hits the ground").WithRange(0f, 2f);
     private static readonly CVar<float> SnapDown = new CVar<float>("tree.snap_down", 0.55f,
         "Branches pointing into the ground snap off when a felled tree settles (1 = only straight down, 0 = half of them, -1 = all)").WithRange(-1f, 1.01f);
+    private static readonly CVar<bool> BurySnap = new("tree.bury_snap", true,
+        "Branches that end up inside the ground (slopes, rolling, dragging) snap off, checked against the terrain all the time");
+    private static readonly CVar<float> BuryDepth = new CVar<float>("tree.bury_depth", 0.08f,
+        "How far (m) a branch may poke into the ground before it snaps off").WithRange(0f, 5f);
+    private static readonly CVar<float> BuryInterval = new CVar<float>("tree.bury_interval", 0.15f,
+        "Seconds between buried-branch checks").WithRange(0.02f, 5f);
     private static readonly CVar<float> LandShakeRadius = new CVar<float>("tree.land_shake_radius", 30f, "Distance (m) at which landing shake fades out").WithRange(1f, 200f);
 
     private readonly Dictionary<int, TreeView> _views = new();
@@ -400,6 +406,77 @@ public partial class TreeManager : Node3D
         foreach (int index in crushed) Sim.Execute(new LimbCommand(tree.Id, index), Simulation.WorldPlayerId);
         Game.Instance.PumpSimEvents();
         FxManager.Instance?.BranchSnap(piece.FoliageCenterWorld());
+    }
+
+    private double _buryTimer;
+
+    /// <summary>
+    /// Any branch on a lying log that pokes into the terrain snaps off. Runs all the time (a few times
+    /// a second), so it also covers slopes, logs that roll later and logs being dragged, not just the
+    /// first time a tree comes to rest. Physics outcome → world command, like <see cref="OnPieceSettled"/>.
+    /// </summary>
+    public override void _PhysicsProcess(double delta)
+    {
+        if (!BurySnap.Value || _pieces.Count == 0) return;
+        _buryTimer -= delta;
+        if (_buryTimer > 0) return;
+        _buryTimer = BuryInterval.Value;
+        using var _ = Profiler.Measure("Trees.BuriedBranches");
+        var world = Sim.World;
+        List<(int Tree, int Branch, Vector3 At)>? snap = null;
+        foreach (var piece in _pieces.Values)
+        {
+            if (piece.Joint != null || !piece.HasBranches || !IsInstanceValid(piece)) continue;
+            var tree = Data(piece.TreeId);
+            if (tree == null || tree.State != TreeState.Felled) continue;
+            var xf = piece.GlobalTransform;
+            foreach (var b in tree.BranchesOn(piece.Span))
+                if (BuriedPoint(tree, b, xf, world) is { } at) (snap ??= new()).Add((tree.Id, b.Index, at));
+        }
+        if (snap == null) return;
+        foreach (var (treeId, index, _) in snap) Sim.Execute(new LimbCommand(treeId, index), Simulation.WorldPlayerId);
+        Game.Instance.PumpSimEvents();
+        FxManager.Instance?.BranchSnap(snap[0].At);
+        Log.Debug($"{snap.Count} buried branch(es) snapped off");
+    }
+
+    /// <summary>A point of the branch (wood or leaf tuft) that is in the ground, or null.</summary>
+    private static Vector3? BuriedPoint(TreeData tree, Branch b, Transform3D xf, WorldMap world)
+    {
+        var basePoint = BranchMeshBuilder.BasePoint(tree, b);
+        var dir = BranchMeshBuilder.Direction(b);
+        float depth = BuryDepth.Value;
+        // Along the wood (tips matter most), then the bottom of the leaf tuft.
+        foreach (float t in stackalloc float[] { 0.35f, 0.65f, 0.92f })
+        {
+            var p = xf * (basePoint + dir * b.Length * t);
+            if (world.Height(p.X, p.Z) - p.Y > depth) return p;
+        }
+        var tuft = xf * BranchMeshBuilder.FoliageCenter(tree, b);
+        if (world.Height(tuft.X, tuft.Z) - (tuft.Y - b.FoliageSize * 0.5f) > b.FoliageSize * 0.6f + depth) return tuft;
+        return null;
+    }
+
+    [ConCommand("tree.buried", "List branches on lying logs that are inside the ground right now (should be none)")]
+    private static string BuriedCmd()
+    {
+        if (Instance == null) return "No tree manager.";
+        var world = Game.Instance.Sim.World;
+        var sb = new StringBuilder();
+        int total = 0, branches = 0;
+        foreach (var piece in Instance._pieces.Values)
+        {
+            var tree = Instance.Data(piece.TreeId);
+            if (tree == null) continue;
+            foreach (var b in tree.BranchesOn(piece.Span))
+            {
+                branches++;
+                if (BuriedPoint(tree, b, piece.GlobalTransform, world) is not { } at) continue;
+                total++;
+                sb.AppendLine($"  {piece.Name} branch {b.Index} in the ground at {at.X:0.0}, {at.Y:0.0}, {at.Z:0.0}{(piece.Joint != null ? " (still hinged)" : "")}");
+            }
+        }
+        return $"{total} buried of {branches} branches on {Instance._pieces.Count} logs\n{sb}".TrimEnd();
     }
 
     private void OnPieceLimbed(PieceLimbed e)

@@ -23,6 +23,12 @@ public partial class AxeTool : Node3D
     private static readonly CVar<bool> HitStopGlobal = new("axe.hitstop_global", false, "Freeze the whole world on impact instead of just the swing (single-player only)");
     private static readonly CVar<float> Reach = new CVar<float>("axe.reach", 2.3f, "How far the axe reaches from your chest (m)").WithRange(0.5f, 10f);
     private static readonly CVar<float> Power = new CVar<float>("axe.power", 1f, "Axe power multiplier (upgrades)", CVarFlags.Cheat).WithRange(0.1f, 50f);
+    /// <summary>Chop power with upgrades (axe.power stays as a cheat/tuning multiplier on top).</summary>
+    public static float PowerNow => Power.Value * Stat("axe_power");
+    /// <summary>Swing speed multiplier from upgrades (divides windup, strike and recovery).</summary>
+    public static float SwingSpeed => Mathf.Max(0.1f, Stat("swing_speed"));
+    private static float Stat(string id) => Game.Instance == null ? 1f : (float)Beaver.Sim.UpgradeDb.Stat(Game.Instance.Sim.State, id);
+
     private static readonly CVar<float> MoveWhileSwinging = new CVar<float>("axe.move_mult", 0.45f, "Movement speed while swinging").WithRange(0f, 1f);
     private static readonly CVar<float> AssistMouse = new CVar<float>("axe.assist_mouse", 0.08f, "Aim assist radius with mouse (m)", CVarFlags.Archive).WithRange(0f, 1f);
     private static readonly CVar<float> AssistPad = new CVar<float>("axe.assist_pad", 0.35f, "Aim assist radius with gamepad (m)", CVarFlags.Archive).WithRange(0f, 1.5f);
@@ -112,11 +118,11 @@ public partial class AxeTool : Node3D
                 break;
 
             case Phase.Windup:
-                if (Advance(dt, Windup.Value, EaseOut)) Begin(Phase.Strike, Pose(ContactPose));
+                if (Advance(dt, Windup.Value / SwingSpeed, EaseOut)) Begin(Phase.Strike, Pose(ContactPose));
                 break;
 
             case Phase.Strike:
-                if (Advance(dt, Strike.Value, EaseIn)) Contact();
+                if (Advance(dt, Strike.Value / SwingSpeed, EaseIn)) Contact();
                 break;
 
             case Phase.Stuck:
@@ -126,7 +132,7 @@ public partial class AxeTool : Node3D
                 break;
 
             case Phase.Recover:
-                float recover = _hitThisSwing ? Recover.Value : Recover.Value * 1.4f;
+                float recover = (_hitThisSwing ? Recover.Value : Recover.Value * 1.4f) / SwingSpeed;
                 if (Advance(dt, recover, EaseInOut))
                 {
                     if (wantSwing) Begin(Phase.Strike, Pose(ContactPose)); // chained swing: already raised
@@ -179,7 +185,7 @@ public partial class AxeTool : Node3D
         if (target is { } t)
         {
             _hitThisSwing = true;
-            ISimCommand cmd = t.IsBranch ? new LimbCommand(t.TreeId, t.Branch) : new ChopCommand(t.TreeId, t.Height, t.Angle, Power.Value);
+            ISimCommand cmd = t.IsBranch ? new LimbCommand(t.TreeId, t.Branch) : new ChopCommand(t.TreeId, t.Height, t.Angle, PowerNow);
             Game.Instance.Sim.Execute(cmd, Simulation.LocalPlayerId);
             Game.Instance.PumpSimEvents(); // visuals/sound react this frame
             LocalFeedback(t);
