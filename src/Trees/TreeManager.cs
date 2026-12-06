@@ -415,6 +415,23 @@ public partial class TreeManager : Node3D
         return all.OrderBy(t => new Vector3(t.X, t.Y, t.Z).DistanceSquaredTo(p)).FirstOrDefault();
     }
 
+    [ConCommand("tree.face", "Walk up to a tree (nearest if no id) and aim at its trunk at chest height: tree.face [id] [distance]")]
+    private static string Face(int id = -1, float distance = 1.3f)
+    {
+        var t = Nearest(id);
+        var player = PlayerController.Local;
+        if (t == null || player == null) return "No tree.";
+        var basePos = new Vector3(t.X, t.Y, t.Z);
+        var away = player.GlobalPosition with { Y = 0 } - basePos with { Y = 0 };
+        away = away.LengthSquared() < 1e-4f ? Vector3.Back : away.Normalized();
+        var stand = basePos + away * (t.BaseRadius + distance);
+        stand.Y = Game.Instance.Sim.World.Height(stand.X, stand.Z) + 0.1f;
+        player.GlobalPosition = stand;
+        player.Velocity = Vector3.Zero;
+        Beaver.Player.CameraRig.Current?.LookAtPoint(new Vector3(t.X, stand.Y + 1.0f, t.Z));
+        return $"Facing tree #{t.Id} ({t.Species}, {t.Height:0.0} m, r {t.BaseRadius:0.00} m).";
+    }
+
     [ConCommand("tree.spawn", "Spawn a tree in front of the player: tree.spawn [species] [distance]")]
     private static string Spawn(string species = "pine", float distance = 3f)
     {
