@@ -64,6 +64,7 @@ public partial class Hud : CanvasLayer
         _moneyShown = Game.Instance.Sim.State.Money;
         Game.Instance.Events.Subscribe<MoneyChanged>(OnMoneyChanged);
 
+        root.AddChild(new LogInfoCard { Name = "LogInfoCard" });
         root.AddChild(new Hints { Name = "Hints" });
     }
 

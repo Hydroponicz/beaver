@@ -47,8 +47,8 @@ src/Trees/       Godot           TrunkMeshBuilder, BranchMeshBuilder, TreeView (
                                  ForestView (MultiMesh forest streaming + full-tree proxies), TreePrototypes (shared variant meshes)
 src/Tools/       Godot           AxeTool (swing state machine), ChopTargeting (raycast + aim assist), LogDragger (drag logs by the end)
 src/Fx/          Godot           FxManager (pooled particles/audio), SynthSounds (placeholder audio)
-src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints)
-src/Sim/Trees/   PURE C#         TrunkGrid, Branches, TreeData, species db, ChopRules cvars, LogPricing, tree commands/events
+src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints), LogInfoCard (size/weight/value card + bucking preview)
+src/Sim/Trees/   PURE C#         TrunkGrid, Branches, TreeData, species db, ChopRules cvars, LogPricing, LogInfo (mass/value/weight class/split), tree commands/events
 src/Sim/World/   PURE C#         Noise, WorldParams, WorldMap (heightfield from seed), ForestGen (deterministic trees), TreeClaims
 data/            JSON            trees.json (species + branches), hints.json, world.json (map generation). Needs an export include filter before shipping.
 tests/Beaver.Tests               xUnit tests for the PURE folders (has .gdignore)

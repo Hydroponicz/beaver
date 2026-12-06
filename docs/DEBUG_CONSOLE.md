@@ -63,6 +63,8 @@ Add after `--` in the editor's run arguments or on the command line:
 | Camera extras | `lookat x y z`; vars `cam.shake`, `cam.shake_angle`, `cam.shake_decay` |
 | Dragging logs | `drag.status` (mass, position, contacts), `drag.release`, `drag.grab [near\|butt\|top]` (walks you to the nearest log and grabs it); vars `drag.*` (reach, rope = rope length, hand_height, stiffness, damping, max_force, break = stretch before it snaps, heavy, slowest, leash, stuck_time, skid_friction, rope_thickness). `drag.status` shows STUCK and whether you stand on the log |
 | Selling | `sell.tp` (go to the log yard), `sell.prices` (value of every lying log), `sell.all` (cheat: sell all logs now); vars `sell.enabled`, `econ.price_mult`, `econ.unlimbed_mult` |
+| Timber card | `ui.log_info_now` (print what the card shows); vars `ui.log_info`, `ui.inspect_range`, `ui.cut_ring`, `ui.log_info_debug` (band numbers on the bucking preview), `drag.capacity_margin` (sets the "too heavy" line) |
+| Test helpers | `tree.face [id] [distance]` (walk up to a tree and aim at it), `log.face [fraction] [distance]` (stand beside the nearest log and aim at that point along it) |
 | Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` |
 
 ## Adding commands to a new feature (rule: every feature does this)

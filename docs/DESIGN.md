@@ -139,6 +139,11 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - A log snagged on its own stump. A dragged log now ignores its own stump.
   - **Rope sledding exploit:** standing on the log you drag made the rope pull the log along under you. The rope now doesn't pull while you stand on that log.
   - Open: a log that slides down a steep slope by itself (gravity) can still be ridden. Kept for now as emergent fun; producer to decide.
+- 2026-12-06 — Producer playtest: notching striped the bark up the whole trunk (fixed: a mesh merge bug since M1).
+- 2026-12-06 — **Reading weight and value (producer request).** Players must be able to judge a tree or log at a glance.
+  - **Timber card** next to the crosshair when you look at a tree/log (within 9 m), aim the axe at it, or drag it: species, length, diameter, weight with a meter, a weight class and value. Classes come from the live drag settings, so they stay true when pull strength changes (upgrades): **Light** (barely slows you, ≤ 360 kg), **Heavy** (drags at x% walking speed), **Too heavy** (won't move on flat ground at your current pull, ~1.5 t: buck it). The meter's tick marks are the class lines. Values: standing trees show what they yield limbed; logs show the price now and limbed.
+  - **Bucking preview:** with the axe on a log, the card shows the two pieces' length and weight, colored by class, and a painted ring marks where it would split (the deepest existing cut once you have started one). This turns "too heavy" into a clear next step.
+  - Physical size: trees already scale with distance (×0.85 near camp to ×1.9 far out), and weight grows with the cube of size (a ×1.9 tree weighs ~7×). Claude advised against making big trees disproportionately thick for now: shared forest meshes must match the full tree exactly when you start chopping, so a different crown shape would visibly pop on the first hit unless branch generation is reworked. Revisit if trees still read wrong after the card.
 
 ## Open questions
 - Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.

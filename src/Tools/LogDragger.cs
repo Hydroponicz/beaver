@@ -1,3 +1,4 @@
+using System;
 using Beaver.Core;
 using Beaver.Debugging;
 using Beaver.Input;
@@ -29,6 +30,7 @@ public partial class LogDragger : Node
     private static readonly CVar<float> Leash = new CVar<float>("drag.leash", 1f, "1 = you can't walk away from a log that won't follow (stops where the pull maxes out); 0 = off").WithRange(0f, 1f);
     private static readonly CVar<float> StuckTime = new CVar<float>("drag.stuck_time", 1.2f, "Seconds a log must refuse to move at full pull before 'too heavy' shows").WithRange(0.1f, 10f);
     private static readonly CVar<float> SkidFriction = new CVar<float>("drag.skid_friction", 0.45f, "Friction of a log while dragged (lying logs: 0.9). Applies from the next grab").WithRange(0f, 2f);
+    private static readonly CVar<float> CapacityMargin = new CVar<float>("drag.capacity_margin", 1.35f, "Pull must beat ground friction by this factor to drag at a useful pace. Sets the 'too heavy' line on the timber card").WithRange(1f, 3f);
     private static readonly CVar<float> RopeThickness = new CVar<float>("drag.rope_thickness", 0.035f, "Rope radius (visual, m)").WithRange(0.005f, 0.2f);
 
     private PlayerController _player = null!;
@@ -40,6 +42,15 @@ public partial class LogDragger : Node
     public TreePiece? Candidate { get; private set; }
     public TreePiece? Dragged { get; private set; }
     public bool IsDragging => Dragged != null;
+
+    // ---- weight classes (shared with the timber card)
+    /// <summary>Up to this mass a log barely slows you.</summary>
+    public static double LightMass => HeavyMass.Value * 0.4;
+    /// <summary>Heaviest log you can drag over flat ground at a useful pace (measured: logs start to slide at ~0.45 × weight of pull).</summary>
+    public static double Capacity => MaxForce.Value / (9.81 * Math.Max(0.05, SkidFriction.Value) * CapacityMargin.Value);
+    public static Beaver.Sim.Trees.WeightClass ClassOf(double mass) => Beaver.Sim.Trees.LogInfo.Classify(mass, LightMass, Capacity);
+    /// <summary>Walking speed multiplier while dragging this mass.</summary>
+    public static float SpeedFor(double mass) => Mathf.Lerp(1f, Slowest.Value, Mathf.Clamp((float)(mass / HeavyMass.Value), 0f, 1f));
     /// <summary>The log won't budge even at full pull (too heavy for here, or snagged).</summary>
     public bool Stuck => IsDragging && _stuckTimer >= StuckTime.Value;
     private float _stuckTimer;
@@ -162,8 +173,7 @@ public partial class LogDragger : Node
         float stretch = dist - _ropeLength;
         if (stretch > Break.Value) { Release($"rope stretched {stretch:0.0} m past its length"); return; }
 
-        float heavy = Mathf.Clamp(log.Mass / HeavyMass.Value, 0f, 1f);
-        _player.DragSpeedMultiplier = Mathf.Lerp(1f, Slowest.Value, heavy);
+        _player.DragSpeedMultiplier = SpeedFor(log.Mass);
 
         // Leash: the farther past full pull, the less you can walk away from the tie point.
         float full = FullPullStretch;

@@ -432,6 +432,29 @@ public partial class TreeManager : Node3D
         return $"Facing tree #{t.Id} ({t.Species}, {t.Height:0.0} m, r {t.BaseRadius:0.00} m).";
     }
 
+    [ConCommand("log.face", "Walk up beside the nearest log and aim at it: log.face [fraction along it from the butt, 0..1] [distance]")]
+    private static string FaceLog(float fraction = 0.35f, float distance = 1.4f)
+    {
+        var player = PlayerController.Local;
+        if (Instance == null || player == null) return "No player.";
+        TreePiece? best = null;
+        foreach (var piece in Instance._pieces.Values)
+            if (IsInstanceValid(piece) && (best == null || piece.GlobalPosition.DistanceSquaredTo(player.GlobalPosition) < best.GlobalPosition.DistanceSquaredTo(player.GlobalPosition)))
+                best = piece;
+        if (best == null) return "No logs.";
+        var (a, b) = best.AxisWorld();
+        var point = a.Lerp(b, Mathf.Clamp(fraction, 0f, 1f));
+        var axis = (b - a) with { Y = 0 };
+        var side = axis.LengthSquared() < 1e-4f ? Vector3.Back : Vector3.Up.Cross(axis.Normalized());
+        if (side.Dot(player.GlobalPosition - point) < 0) side = -side;
+        var stand = point + side * (best.Radius + distance);
+        stand.Y = Game.Instance.Sim.World.Height(stand.X, stand.Z) + 0.1f;
+        player.GlobalPosition = stand;
+        player.Velocity = Vector3.Zero;
+        Beaver.Player.CameraRig.Current?.LookAtPoint(point);
+        return $"Facing {best.Name} at {fraction:0.00} of its length.";
+    }
+
     [ConCommand("tree.spawn", "Spawn a tree in front of the player: tree.spawn [species] [distance]")]
     private static string Spawn(string species = "pine", float distance = 3f)
     {
