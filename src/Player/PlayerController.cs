@@ -99,8 +99,16 @@ public partial class PlayerController : CharacterBody3D
         AddChild(Rig);
         CameraRig.FirstPerson.Changed += UpdateBodyVisibility;
         UpdateBodyVisibility();
+        SetRenderLayer(this, Beaver.Core.RenderLayers.Player);
 
         Game.Instance.SetMouseCaptured(true);
+    }
+
+    /// <summary>Moves every mesh under <paramref name="node"/> to a render layer (see <see cref="Beaver.Core.RenderLayers.Player"/>).</summary>
+    private static void SetRenderLayer(Node node, uint layer)
+    {
+        if (node is VisualInstance3D v and not Light3D) v.Layers = layer;
+        foreach (var child in node.GetChildren()) SetRenderLayer(child, layer);
     }
 
     private void ApplyFloorSettings()

@@ -34,9 +34,9 @@ public partial class DebugOverlay : CanvasLayer
             BgColor = new Color(0, 0, 0, 0.55f),
             ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 6, ContentMarginBottom = 6,
         });
-        _panel.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-        _panel.GrowHorizontal = Control.GrowDirection.Begin;
-        _panel.Position = new Vector2(-12, 12);
+        // Top-left: the top-right corner belongs to the game HUD (money).
+        _panel.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        _panel.Position = new Vector2(12, 12);
         AddChild(_panel);
 
         _label = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };

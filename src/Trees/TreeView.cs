@@ -34,6 +34,8 @@ public partial class TreeView : Node3D
     private float _pristineScale = 1f;
 
     /// <summary>An untouched forest tree: shares its variant's mesh (scaled) instead of building its own.</summary>
+    public float SharedScale => _pristineMesh != null ? _pristineScale : 0f;
+
     public void InitShared(TreeData tree, Mesh mesh, float scale)
     {
         _pristineMesh = mesh;
@@ -63,6 +65,16 @@ public partial class TreeView : Node3D
         AddChild(Body);
 
         Rebuild(tree);
+    }
+
+    /// <summary>Size of the trunk as drawn (m): height and widest diameter of the mesh, scale included. For checking it matches the data.</summary>
+    public (float Height, float Diameter)? DrawnTrunkSize()
+    {
+        // A shared forest mesh holds trunk and crown together; it's the same builder output, scaled.
+        if (_trunk.Mesh == null || _pristineMesh != null) return null;
+        var box = _trunk.Mesh.GetAabb();
+        float s = _trunk.Scale.X;
+        return (box.Size.Y * s, Mathf.Max(box.Size.X, box.Size.Z) * s);
     }
 
     /// <summary>Switch to another tree's data (a forest proxy becoming a real, claimed tree). Same shape, new id.</summary>

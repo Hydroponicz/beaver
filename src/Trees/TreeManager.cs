@@ -298,7 +298,7 @@ public partial class TreeManager : Node3D
         {
             CameraRig.Current?.AddTrauma(0.2f);
             Beaver.Input.Rumble.Play(0.3f, 0.6f, 0.5f);
-            UI.Hud.Instance?.Flash("TIMBER!", new Color("F2B544"), 1.4f);
+            UI.Hud.Instance?.Callout("TIMBER!", new Color("F2B544"), 1.4f);
         }
     }
 
@@ -318,7 +318,11 @@ public partial class TreeManager : Node3D
         {
             piece.Landed = true;
             // The crown smashes into the ground: a big leaf burst (branches stay on for limbing).
-            if (piece.HasBranches) FxManager.Instance?.Leaves(piece.FoliageCenterWorld(), tree.Height * 0.2f, colors.Crown);
+            if (piece.HasBranches)
+            {
+                var crown = piece.FoliageCenterWorld();
+                FxManager.Instance?.CrownImpact(crown, Game.Instance.Sim.World.Height(crown.X, crown.Z), tree.Height * 0.2f, strength, colors.Crown, colors.Bark);
+            }
         }
 
         float shake = LandShake.Value * strength;
@@ -355,7 +359,7 @@ public partial class TreeManager : Node3D
         var cutPoint = old.GlobalTransform * new Vector3(0, (e.CutBand + 0.5f) * TrunkGrid.DefaultBandHeight, 0);
         FxManager.Instance?.Chips(cutPoint, Vector3.Up, TreeColors.For(tree.SpeciesDef).Wood, TreeColors.For(tree.SpeciesDef).Bark, 1.4f);
         FxManager.Instance?.Crack(cutPoint);
-        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Flash("Bucked!", new Color("EBC98F"), 0.9f);
+        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Callout("Bucked!", new Color("EBC98F"), 0.9f);
     }
 
     // ------------------------------------------------------------------ limbing
@@ -400,7 +404,7 @@ public partial class TreeManager : Node3D
 
     private void OnPieceLimbed(PieceLimbed e)
     {
-        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Flash("Limbed!", new Color("9BD46A"), 0.9f);
+        if (e.PlayerId == Simulation.LocalPlayerId) UI.Hud.Instance?.Callout("Limbed!", new Color("9BD46A"), 0.9f);
     }
 
     // ------------------------------------------------------------------ console
@@ -413,6 +417,20 @@ public partial class TreeManager : Node3D
         var p = PlayerController.Local?.GlobalPosition ?? Vector3.Zero;
         var all = Instance == null ? sim.State.Trees : sim.State.Trees.Concat(Instance._proxyData.Values);
         return all.OrderBy(t => new Vector3(t.X, t.Y, t.Z).DistanceSquaredTo(p)).FirstOrDefault();
+    }
+
+    [ConCommand("tree.measure", "Compare a tree's drawn trunk with the size the timber card shows (nearest if no id): tree.measure [id]")]
+    private static string Measure(int id = -1)
+    {
+        var t = Nearest(id);
+        if (t == null) return "No trees.";
+        if (t.State != TreeState.Standing) return $"#{t.Id} is not standing.";
+        var info = Beaver.Sim.Trees.LogInfo.For(t, new TrunkSpan(0, t.GridOrPristine().Bands));
+        var view = Instance?.View(t.Id);
+        if (view == null) return $"#{t.Id}: card {info.Length:0.00} m long, {info.Diameter:0.00} m across, {info.Mass:0} kg (not drawn as a full tree right now: walk closer)";
+        if (view.DrawnTrunkSize() is not var (h, d))
+            return $"#{t.Id}: card {info.Length:0.00} m × {info.Diameter:0.00} m ({info.Mass:0} kg)  |  drawn with the shared forest mesh at ×{view.SharedScale:0.00} (built from the same numbers; hit it once to compare its own mesh)";
+        return $"#{t.Id} {t.Species}: card {info.Length:0.00} m × {info.Diameter:0.00} m ({info.Mass:0} kg)  |  drawn {h:0.00} m × {d:0.00} m  ({(Mathf.Abs(h - info.Length) < 0.05f && Mathf.Abs(d - info.Diameter) < 0.05f ? "match" : "MISMATCH")})";
     }
 
     [ConCommand("tree.face", "Walk up to a tree (nearest if no id) and aim at its trunk at chest height: tree.face [id] [distance]")]

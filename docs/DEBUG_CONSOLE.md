@@ -51,7 +51,7 @@ Add after `--` in the editor's run arguments or on the command line:
 | Saves | `save [slot]`, `load [slot]`, `saves`, `save.delete` |
 | Simulation | `sim.info`, `sim.pause`, `sim.step`, var `sim.tickrate` |
 | Player | `noclip`, `tp x y z`, `pos`, `respawn`, `view`; vars `player.*` (incl. `player.push_force`, `player.push_max_speed` for shoving logs, `player.max_slope`, `player.floor_snap`) |
-| Knockdown | `player.knockdown_test [speed]`, `player.knockdown_status` (touching logs, state, count), `player.knock_throw [speed] [distance] [roll\|under]` (rolls the nearest log at you, or slides it out from under you); vars `player.knockdown`, `player.knock_speed`, `player.knock_min_mass`, `player.knock_felling`, `player.footing_speed`, `player.down_time`, `player.knockback`, `player.knock_grace` |
+| Knockdown | `player.knockdown_test [speed]`, `player.knockdown_status` (touching logs, state, count), `player.knock_throw [speed] [distance] [roll\|under]` (rolls the nearest log at you, or slides it out from under you); vars `player.knockdown`, `player.knock_speed`, `player.knock_ref_mass` (heavier logs hit harder), `player.knock_min_mass`, `player.knock_felling`, `player.footing_speed`, `player.down_time`, `player.knockback`, `player.knock_lift`, `player.knock_spin`, `player.knock_grace`; log rolling: `log.roll_damp`, `log.damp_ref_mass` |
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
 | Input | `input.simkey`, `input.hold <action> <s>`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |
@@ -60,13 +60,14 @@ Add after `--` in the editor's run arguments or on the command line:
 | Hints | `hints.list`, `hints.show <id>`, `hints.reset`; vars `hints.enabled`, `hints.read_speed` |
 | Chopping rules | vars `chop.*` (backcut_angle, bite, notch_height, notch_widen, clean_bonus, clean_angle, backcut_bonus, backcut_fell_depth, fell_threshold, buck_threshold, face_depth, min_log_bands) |
 | Axe | `axe.swing`, `axe.debug`; vars `axe.*` (windup, strike, recover, hitstop, hitstop_global, reach, power, move_mult, assist_mouse, assist_pad, shake, fov_kick, rumble) |
-| FX / audio | `fx.test`; vars `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `fx.max_branches`, `fx.branch_life`, `fx.branch_pop`, `audio.volume` (0–1), `audio.mute`, `audio.chop_pitch_var`; aliases `mute` (toggle), `quiet` (20%), `loud` (80%). Tip: `bind m mute` |
+| FX / audio | `fx.test`, `fx.crown_test [distance] [radius] [strength]` (crown-hits-the-ground burst); vars `fx.crown_burst`, `fx.crown_speed`, `fx.chips`, `fx.chip_speed`, `fx.max_chunks`, `fx.chunk_life`, `fx.max_branches`, `fx.branch_life`, `fx.branch_pop`, `audio.volume` (0–1), `audio.mute`, `audio.chop_pitch_var`; aliases `mute` (toggle), `quiet` (20%), `loud` (80%). Tip: `bind m mute` |
 | Camera extras | `lookat x y z`; vars `cam.shake`, `cam.shake_angle`, `cam.shake_decay` |
 | Dragging logs | `drag.status` (mass, position, contacts), `drag.release`, `drag.grab [near\|butt\|top]` (walks you to the nearest log and grabs it); vars `drag.*` (reach, rope = rope length, hand_height, stiffness, damping, max_force, break = stretch before it snaps, heavy, slowest, leash, stuck_time, skid_friction, rope_thickness). `drag.status` shows STUCK and whether you stand on the log |
 | Selling | `sell.tp` (go to the log yard), `sell.prices` (value of every lying log), `sell.all` (cheat: sell all logs now); vars `sell.enabled`, `econ.price_mult`, `econ.unlimbed_mult` |
-| Timber card | `ui.log_info_now` (print what the card shows); vars `ui.log_info`, `ui.inspect_range`, `ui.cut_ring`, `ui.log_info_debug` (band numbers on the bucking preview), `drag.capacity_margin` (sets the "too heavy" line) |
+| Timber card | `ui.log_info_now` (print what the card shows); vars `ui.log_info`, `ui.inspect_range`, `ui.cut_ring`, `ui.log_info_debug` (band numbers on the bucking preview), `drag.capacity_margin` (sets the "too heavy" line); `tree.measure [id]` (does the drawn trunk match the card?) |
+| Navigation / HUD | vars `ui.compass`, `ui.compass_hide_near`, `ui.compass_span`, `ui.yard_beacon`, `ui.yard_beacon_near`, `ui.callouts` (center-screen "Clean!/TIMBER!/Bucked!" callouts, off by default) |
 | Test helpers | `tree.face [id] [distance]` (walk up to a tree and aim at it), `log.face [fraction] [distance]` (stand beside the nearest log and aim at that point along it) |
-| Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` |
+| Graphics | vars `gfx.shadows`, `gfx.fog`, `gfx.ssao`, `debug.overlay` (perf panel, top-left) |
 
 ## Adding commands to a new feature (rule: every feature does this)
 ```csharp

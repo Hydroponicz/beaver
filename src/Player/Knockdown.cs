@@ -18,12 +18,15 @@ namespace Beaver.Player;
 public partial class Knockdown : Node
 {
     private static readonly CVar<bool> Enabled = new("player.knockdown", true, "Moving logs knock you over");
-    private static readonly CVar<float> HitSpeed = new CVar<float>("player.knock_speed", 2.5f, "A log moving toward you faster than this (m/s) knocks you down").WithRange(0.1f, 50f);
+    private static readonly CVar<float> HitSpeed = new CVar<float>("player.knock_speed", 2.5f, "A log of player.knock_ref_mass moving toward you faster than this (m/s) knocks you down. Heavier logs need less speed").WithRange(0.1f, 50f);
+    private static readonly CVar<float> RefMass = new CVar<float>("player.knock_ref_mass", 400f, "Hit severity = speed × sqrt(mass / this). A 4× heavier log hits as hard at half the speed").WithRange(1f, 100000f);
     private static readonly CVar<float> MinMass = new CVar<float>("player.knock_min_mass", 60f, "Lighter logs than this (kg) never knock you down").WithRange(0f, 10000f);
     private static readonly CVar<bool> FallingTrees = new("player.knock_felling", true, "A falling tree landing on you knocks you down too");
     private static readonly CVar<float> FootingSpeed = new CVar<float>("player.footing_speed", 2.0f, "Standing on a log sliding faster than this (m/s) throws you off").WithRange(0.1f, 50f);
-    private static readonly CVar<float> DownTime = new CVar<float>("player.down_time", 1.4f, "Seconds on the ground after a light hit (heavier hits add up to +1 s)").WithRange(0.1f, 10f);
-    private static readonly CVar<float> Knockback = new CVar<float>("player.knockback", 4.5f, "How hard you're thrown (m/s)").WithRange(0f, 30f);
+    private static readonly CVar<float> DownTime = new CVar<float>("player.down_time", 4.4f, "Seconds on the ground after a light hit (harder hits add up to +1.5 s)").WithRange(0.1f, 20f);
+    private static readonly CVar<float> Knockback = new CVar<float>("player.knockback", 7f, "How hard a light hit throws you (m/s); hard hits add up to +5").WithRange(0f, 40f);
+    private static readonly CVar<float> KnockLift = new CVar<float>("player.knock_lift", 3.5f, "Upward launch of a light hit (m/s); hard hits add up to +2.5").WithRange(0f, 30f);
+    private static readonly CVar<float> KnockSpin = new CVar<float>("player.knock_spin", 1.3f, "Tumbles per second while flying after a hit (0 = no tumble)").WithRange(0f, 10f);
     private static readonly CVar<float> Grace = new CVar<float>("player.knock_grace", 1.0f, "Can't be knocked down again for this long after getting up (s)").WithRange(0f, 10f);
 
     private const float GetUpTime = 0.45f;
@@ -35,6 +38,7 @@ public partial class Knockdown : Node
     private double _downLeft, _graceLeft, _getUpLeft;
     private Vector3 _fallDir = Vector3.Forward; // world, horizontal: the way you fall
     private float _tilt; // 0 upright .. 1 flat
+    private float _spin, _spinRate, _airTime; // tumble while thrown (radians about the fall axis)
 
     /// <summary>On the ground (or getting up): no moving, chopping or dragging.</summary>
     public bool IsDown => _downLeft > 0 || _getUpLeft > 0;
@@ -79,7 +83,18 @@ public partial class Knockdown : Node
         localDir = localDir.LengthSquared() < 1e-4f ? Vector3.Forward : localDir.Normalized();
         var axis = Vector3.Up.Cross(localDir).Normalized();
         float lie = _bodyRestPosition.Y - 0.33f; // capsule center drops to about its radius
-        _body.Basis = new Basis(axis, -t * Mathf.Pi * 0.47f);
+        // Tumble while airborne after a hit, then roll on to the nearest whole turn when you land.
+        float dt = (float)delta;
+        bool flying = _downLeft > 0 && !_player.IsOnFloor() && _airTime < 1.5f;
+        _airTime = _downLeft > 0 && !_player.IsOnFloor() ? _airTime + dt : 0f;
+        if (flying) _spin += _spinRate * dt;
+        else if (_spin != 0f)
+        {
+            float rest = Mathf.Ceil(_spin / Mathf.Tau - 0.25f) * Mathf.Tau;
+            _spin = Mathf.MoveToward(_spin, rest, dt * Mathf.Max(_spinRate, 8f));
+            if (Mathf.IsEqualApprox(_spin, rest)) _spin = 0f;
+        }
+        _body.Basis = new Basis(axis, -(t * Mathf.Pi * 0.47f + _spin));
         _body.Position = _bodyRestPosition + localDir * (t * _bodyRestPosition.Y * 0.95f) + Vector3.Down * (t * lie);
         _player.Rig.HeightOffset = -t * 1.05f;
     }
@@ -100,40 +115,45 @@ public partial class Knockdown : Node
             Vector3 toYou = chest - onAxis;
             if (toYou.LengthSquared() < 1e-4f) continue;
             float approach = v.Dot(toYou.Normalized());
+            // Heavier logs hit harder: compare momentum, not just speed.
+            float weight = Mathf.Clamp(Mathf.Sqrt(log.Mass / RefMass.Value), 0.5f, 2.5f);
 
             var flat = v with { Y = 0 };
-            if (approach > HitSpeed.Value)
+            if (approach * weight > HitSpeed.Value)
             {
                 var push = toYou with { Y = 0 };
-                KnockDown(push.LengthSquared() > 1e-4f ? push.Normalized() : flat.Normalized(), approach, log.Joint != null ? "falling tree" : "rolling log");
+                KnockDown(push.LengthSquared() > 1e-4f ? push.Normalized() : flat.Normalized(), approach * weight, log.Joint != null ? "falling tree" : "rolling log");
                 return;
             }
             if (_player.IsStandingOn(log) && flat.Length() > FootingSpeed.Value)
             {
                 // The log slides out from under you: you fall the other way.
-                KnockDown(-flat.Normalized(), flat.Length(), "lost your footing");
+                KnockDown(-flat.Normalized(), FootingSpeed.Value, "lost your footing"); // a stumble, not a hit
                 return;
             }
         }
     }
 
-    /// <summary>Knock the player over toward <paramref name="direction"/> (horizontal). Strength ≈ impact speed (m/s).</summary>
+    /// <summary>Knock the player over toward <paramref name="direction"/> (horizontal). Strength = hit severity (≈ m/s for a log of player.knock_ref_mass).</summary>
     public void KnockDown(Vector3 direction, float strength, string cause)
     {
         if (IsDown) return;
         _fallDir = direction.LengthSquared() > 1e-4f ? direction.Normalized() : -_player.GlobalBasis.Z;
         float heavy = Mathf.Clamp((strength - HitSpeed.Value) / 6f, 0f, 1f);
-        _downLeft = DownTime.Value + heavy;
+        _downLeft = DownTime.Value + 1.5f * heavy;
+        _spin = 0f;
+        _airTime = 0f;
+        _spinRate = KnockSpin.Value * Mathf.Tau * (0.6f + 0.4f * heavy);
         Count++;
 
         _player.Dragger.Release("knocked down");
-        _player.Velocity = _fallDir * Knockback.Value * (0.6f + 0.4f * heavy) + Vector3.Up * 2.2f;
+        _player.Velocity = _fallDir * (Knockback.Value + 5f * heavy) + Vector3.Up * (KnockLift.Value + 2.5f * heavy);
 
         _player.Rig.AddTrauma(0.45f + 0.35f * heavy);
         Rumble.Play(0.6f, 0.9f, 0.35f);
         FxManager.Instance?.Play(SynthSounds.Thud, _player.GlobalPosition, -2f, 0.8f);
-        Hud.Instance?.Flash("Knocked down!", new Color("F0604D"), 1.2f);
-        Log.Debug($"Knocked down ({cause}, {strength:0.0} m/s) for {_downLeft:0.0} s");
+        Hud.Instance?.Callout("Knocked down!", new Color("F0604D"), 1.2f);
+        Log.Debug($"Knocked down ({cause}, severity {strength:0.0}) for {_downLeft:0.0} s");
     }
 
     private static Vector3 ClosestOnSegment(Vector3 a, Vector3 b, Vector3 p)
@@ -188,7 +208,7 @@ public partial class Knockdown : Node
             p.Velocity = Vector3.Zero;
             return $"Sliding {best.Name} out from under you at {speed:0.0} m/s";
         }
-        return $"Rolling {best.Name} ({best.Mass:0} kg) at you at {speed:0.0} m/s from {distance:0.0} m";
+        return $"Rolling {best.Name} ({best.Mass:0} kg, spin damping {best.AngularDamp:0.00}) at you at {speed:0.0} m/s from {distance:0.0} m";
     }
 
     [ConCommand("player.knockdown_status", "Knockdown state")]

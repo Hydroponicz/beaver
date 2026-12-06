@@ -18,6 +18,8 @@ public partial class TreePiece : RigidBody3D
     private static readonly CVar<bool> GroundRescue = new CVar<bool>("tree.ground_rescue", true, "Lift logs that slipped under the terrain back on top");
     private static readonly CVar<float> HingeBreakAngle = new CVar<float>("tree.hinge_break", 55f, "Degrees of tilt before the falling tree tears off the stump").WithRange(5f, 89f);
     private static readonly CVar<float> BranchHitbox = new CVar<float>("tree.branch_hitbox", 1.15f, "Branch hitbox size relative to the visible branch (aim forgiveness)").WithRange(0.5f, 3f);
+    private static readonly CVar<float> RollDamp = new CVar<float>("log.roll_damp", 0.6f, "Spin damping of a log of log.damp_ref_mass. Heavier logs lose speed slower (drag shrinks relative to mass), so they roll farther and faster").WithRange(0f, 10f);
+    private static readonly CVar<float> DampRefMass = new CVar<float>("log.damp_ref_mass", 400f, "Log mass (kg) that gets exactly log.roll_damp; damping scales with sqrt(ref/mass)").WithRange(1f, 100000f);
     private static readonly CVar<float> ImpactThreshold = new CVar<float>("tree.impact_speed", 1.5f, "Minimum velocity change that counts as an impact (m/s)").WithRange(0.1f, 20f);
 
     public int TreeId { get; private set; }
@@ -47,6 +49,14 @@ public partial class TreePiece : RigidBody3D
 
     /// <summary>Raised (deferred, main thread) with contact point and impact speed.</summary>
     public event Action<TreePiece, Vector3, float>? Impact;
+
+    /// <summary>Heavier logs are damped less: drag grows with surface, mass with volume.</summary>
+    private void ApplyDamping()
+    {
+        float k = Mathf.Clamp(Mathf.Sqrt(DampRefMass.Value / Mass), 0.35f, 1.5f);
+        AngularDamp = RollDamp.Value * k;
+        LinearDamp = 0.05f * k;
+    }
 
     public void Init(TreeData tree, TrunkSpan span, Transform3D frame)
     {
@@ -165,6 +175,7 @@ public partial class TreePiece : RigidBody3D
         _balance = new Vector3(0, y0 + length * (r0 * r0 + 2 * r0 * r1 + 3 * r1 * r1) / (4f * sum), 0);
         CenterOfMassMode = CenterOfMassModeEnum.Custom;
         CenterOfMass = _balance;
+        ApplyDamping();
         SetMeta(TreeMeta.TreeId, TreeId);
         SetMeta(TreeMeta.PieceStart, Span.Start);
         _branchArea?.SetMeta(TreeMeta.PieceStart, Span.Start);

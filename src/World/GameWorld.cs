@@ -29,6 +29,7 @@ public partial class GameWorld : Node3D
             Name = "ParticleGround", Size = new Vector3(48, 40, 48),
             Resolution = GpuParticlesCollisionHeightField3D.ResolutionEnum.Resolution256,
             FollowCameraEnabled = true,
+            CullMask = Beaver.Core.RenderLayers.All & ~(Beaver.Core.RenderLayers.Player | Beaver.Core.RenderLayers.Markers), // particles never land on the player or the yard beacon
         });
 
         AddChild(new Beaver.Fx.FxManager { Name = "Fx" });
