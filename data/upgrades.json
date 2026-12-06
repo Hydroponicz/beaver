@@ -33,7 +33,7 @@
       "description": "Tie more logs at once. All ropes share your pull: best for several lighter logs.",
       "stat": "rope_count", "format": "{0:0} ropes",
       "values": [1, 2, 3, 4, 5],
-      "costs":  [30, 140, 450, 1300]
+      "costs":  [60, 140, 450, 1300]
     }
   ]
 }
