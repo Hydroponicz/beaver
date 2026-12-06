@@ -133,6 +133,12 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - Performance (CPU, measured here): streaming work per frame stays under ~2.5 ms worst case even when teleporting; placement runs on worker threads. Real fps needs the producer's playtest.
   - All settings in `data/world.json`; runtime budgets as `terrain.*` / `forest.*` cvars.
   - Next: walking playtest, then scale to 8 km once fps holds. Stumps are still one node each (fine until a lot is cut).
+- 2026-12-06 — Mountain playtest: steady 120 fps everywhere. Rope kept snapping on mountain drags. Causes and fixes:
+  - Far trees are 1–2.7 t whole trunks; the old 5 kN pull could move ~540 kg on flat ground, but you could still walk away, so the rope over-stretched and snapped. Now the rope is a **leash**: once it pulls at full strength you can't walk farther. It only snaps if the log is yanked away. Pull 9 kN; a dragged log skids (friction 0.45 instead of 0.9). If a log won't budge for ~1 s the HUD says "too heavy or snagged: pull from another angle or buck it shorter". Whole far trunks are meant to be bucked (or hauled by machines later).
+  - Logs could fall **through the terrain** (fast trunk tip vs. a heightfield with no thickness). Logs now use continuous collision, plus a safety net that lifts a log back up if it ends fully under the ground.
+  - A log snagged on its own stump. A dragged log now ignores its own stump.
+  - **Rope sledding exploit:** standing on the log you drag made the rope pull the log along under you. The rope now doesn't pull while you stand on that log.
+  - Open: a log that slides down a steep slope by itself (gravity) can still be ridden. Kept for now as emergent fun; producer to decide.
 
 ## Open questions
 - Damage from falling trees (proposal: knockdown/stun, not death, and only after the guide has taught felling). Not decided.

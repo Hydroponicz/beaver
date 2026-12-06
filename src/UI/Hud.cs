@@ -111,7 +111,9 @@ public partial class Hud : CanvasLayer
         var dragger = PlayerController.Local?.Dragger;
         string text = "";
         if (!blocked && dragger?.IsDragging == true)
-            text = $"[{InputPrompts.For(Actions.Interact)}] Let go";
+            text = dragger.Stuck
+                ? $"It won't budge: too heavy or snagged. Pull from another angle or buck it shorter    [{InputPrompts.For(Actions.Interact)}] Let go"
+                : $"[{InputPrompts.For(Actions.Interact)}] Let go";
         else if (!blocked)
         {
             if (hasTarget) text = $"[{InputPrompts.For(Actions.Primary)}] {(axe!.Target!.Value.IsBranch ? "Limb" : "Chop")}";

@@ -32,6 +32,9 @@ public partial class TreeManager : Node3D
     private static readonly CVar<float> LandShakeRadius = new CVar<float>("tree.land_shake_radius", 30f, "Distance (m) at which landing shake fades out").WithRange(1f, 200f);
 
     private readonly Dictionary<int, TreeView> _views = new();
+
+    /// <summary>The standing tree or stump view of a tree, if it has one.</summary>
+    public TreeView? View(int treeId) => _views.GetValueOrDefault(treeId);
     private readonly Dictionary<(int, int), TreePiece> _pieces = new();
     /// <summary>Untouched generated trees near the player, shown as full trees (virtual id → transient data, not in the sim).</summary>
     private readonly Dictionary<int, TreeData> _proxyData = new();
@@ -419,7 +422,7 @@ public partial class TreeManager : Node3D
         var player = PlayerController.Local ?? throw new InvalidOperationException("No player.");
         var forward = -player.Rig.YawBasis.Z;
         var pos = player.GlobalPosition + forward * distance;
-        Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species, pos.X, 0, pos.Z, new Random()));
+        Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species, pos.X, Game.Instance.Sim.World.Height(pos.X, pos.Z), pos.Z, new Random()));
         Game.Instance.PumpSimEvents();
         return $"Spawned {species}.";
     }
@@ -451,7 +454,7 @@ public partial class TreeManager : Node3D
             if (existing.Any(e => e.DistanceTo(p2) < spacing)) continue;
             if (avoid is { } av && av.DistanceTo(p2) < avoidRadius) continue;
             existing.Add(p2);
-            Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species[placed % species.Length], pos.X, 0, pos.Z, rng));
+            Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species[placed % species.Length], pos.X, Game.Instance.Sim.World.Height(pos.X, pos.Z), pos.Z, rng));
             placed++;
         }
         Game.Instance.PumpSimEvents();
@@ -544,7 +547,7 @@ public partial class TreeManager : Node3D
     private static string Logs()
     {
         if (Instance == null) return "No tree manager.";
-        var sb = new System.Text.StringBuilder($"{Instance._pieces.Count} log pieces, {Instance._views.Count} trees/stumps.");
+        var sb = new System.Text.StringBuilder($"{Instance._pieces.Count} log pieces, {Instance._views.Count} trees/stumps, {TreePiece.Rescues} logs lifted out of the ground so far.");
         foreach (var piece in Instance._pieces.Values)
         {
             var p = piece.GlobalPosition;

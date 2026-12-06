@@ -47,6 +47,9 @@ public partial class PlayerController : CharacterBody3D
 
     /// <summary>Movement speed multiplier from dragging a heavy log.</summary>
     public float DragSpeedMultiplier { get; set; } = 1f;
+    /// <summary>Set while dragging: horizontal direction from the log toward you. Movement that way is cut by <see cref="LeashFactor"/>.</summary>
+    public Vector3 LeashDirection { get; set; }
+    public float LeashFactor { get; set; }
 
     /// <summary>Roughly chest height: origin for tool reach checks.</summary>
     public Vector3 Chest => GlobalPosition + Vector3.Up * 1.2f;
@@ -167,6 +170,11 @@ public partial class PlayerController : CharacterBody3D
         float control = IsOnFloor() ? 1f : AirControl.Value;
         Vector3 horizontal = new(v.X, 0, v.Z);
         horizontal = horizontal.Lerp(wish * speed, 1f - Mathf.Exp(-Acceleration.Value * control * dt));
+        if (LeashDirection != Vector3.Zero)
+        {
+            float outward = horizontal.Dot(LeashDirection);
+            if (outward > 0f) horizontal -= LeashDirection * outward * LeashFactor;
+        }
         v.X = horizontal.X;
         v.Z = horizontal.Z;
         Velocity = v;
@@ -248,6 +256,17 @@ public partial class PlayerController : CharacterBody3D
     /// at the contact point, so round logs roll away and heavy ones move slowly. Presentation-side
     /// physics only (logs aren't sim state yet).
     /// </summary>
+    /// <summary>True if the last move ended standing on this body.</summary>
+    public bool IsStandingOn(GodotObject body)
+    {
+        for (int i = 0; i < GetSlideCollisionCount(); i++)
+        {
+            var col = GetSlideCollision(i);
+            if (col.GetCollider() == body && col.GetNormal().Y > 0.5f) return true;
+        }
+        return false;
+    }
+
     private void PushBodies(Vector3 wish, float dt)
     {
         if (PushForce.Value <= 0f || wish.LengthSquared() < 0.01f) return;

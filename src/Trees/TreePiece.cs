@@ -15,6 +15,7 @@ namespace Beaver.Trees;
 /// </summary>
 public partial class TreePiece : RigidBody3D
 {
+    private static readonly CVar<bool> GroundRescue = new CVar<bool>("tree.ground_rescue", true, "Lift logs that slipped under the terrain back on top");
     private static readonly CVar<float> HingeBreakAngle = new CVar<float>("tree.hinge_break", 55f, "Degrees of tilt before the falling tree tears off the stump").WithRange(5f, 89f);
     private static readonly CVar<float> BranchHitbox = new CVar<float>("tree.branch_hitbox", 1.15f, "Branch hitbox size relative to the visible branch (aim forgiveness)").WithRange(0.5f, 3f);
     private static readonly CVar<float> ImpactThreshold = new CVar<float>("tree.impact_speed", 1.5f, "Minimum velocity change that counts as an impact (m/s)").WithRange(0.1f, 20f);
@@ -57,6 +58,7 @@ public partial class TreePiece : RigidBody3D
         CollisionLayer = Layers.Trees;
         CollisionMask = Layers.World | Layers.Trees;
         ContactMonitor = true;
+        ContinuousCd = true; // the terrain is a heightfield with no thickness: fast trunk tips must not tunnel through
         MaxContactsReported = 4;
         AngularDamp = 0.6f;
         LinearDamp = 0.05f;
@@ -183,6 +185,7 @@ public partial class TreePiece : RigidBody3D
     public override void _PhysicsProcess(double delta)
     {
         _impactCooldown -= delta;
+        if (Joint == null && GroundRescue.Value) KeepAboveGround();
         double now = Time.GetTicksMsec() / 1000.0;
         if (Joint == null && _freeSince < 0) _freeSince = now;
         double free = _freeSince < 0 ? 0 : now - _freeSince;
@@ -201,6 +204,30 @@ public partial class TreePiece : RigidBody3D
             Joint = null;
         }
     }
+
+    /// <summary>
+    /// Safety net: a log that slipped under the terrain (fast spinning tip vs. a surface with no
+    /// thickness; CCD only covers straight-line motion) is lifted back on top.
+    /// </summary>
+    private void KeepAboveGround()
+    {
+        var world = Game.Instance.Sim.World;
+        var (a, b) = AxisWorld();
+        float worst = 0f;
+        foreach (var p in new[] { a, (a + b) * 0.5f, b })
+            worst = Mathf.Max(worst, world.Height(p.X, p.Z) - p.Y);
+        // Normal contact keeps the axis about a radius above ground. Only act when the whole log is
+        // clearly under the surface, so a hard landing never makes a log pop.
+        if (worst < Radius + 0.3f) return;
+        GlobalPosition += Vector3.Up * (worst + Radius + 0.05f);
+        var v = LinearVelocity;
+        LinearVelocity = new Vector3(v.X, Mathf.Max(0f, v.Y), v.Z);
+        Rescues++;
+        Log.Debug($"{Name} was {worst:0.00} m under the ground: lifted back up");
+    }
+
+    /// <summary>How many times logs were lifted out of the ground (should stay near 0).</summary>
+    public static int Rescues { get; private set; }
 
     public override void _IntegrateForces(PhysicsDirectBodyState3D state)
     {
