@@ -37,10 +37,17 @@ public partial class TreeManager : Node3D
         "Seconds between buried-branch checks").WithRange(0.02f, 5f);
     private static readonly CVar<float> LandShakeRadius = new CVar<float>("tree.land_shake_radius", 30f, "Distance (m) at which landing shake fades out").WithRange(1f, 200f);
 
+    private static readonly CVar<float> WorkerTimberCallout = new CVar<float>("worker.timber_callout", 40f,
+        "A woodcutter's falling tree closer than this (m) shows a TIMBER! warning").WithRange(0f, 500f);
+    private static readonly CVar<float> HaulSmoothing = new CVar<float>("worker.haul_smooth", 12f,
+        "How quickly a hauled log's display catches up with the sim (higher = snappier)").WithRange(1f, 100f);
+
     private readonly Dictionary<int, TreeView> _views = new();
 
     /// <summary>The standing tree or stump view of a tree, if it has one.</summary>
     public TreeView? View(int treeId) => _views.GetValueOrDefault(treeId);
+    /// <summary>Every standing tree or stump drawn as a full node (claimed trees and nearby forest proxies).</summary>
+    public IEnumerable<TreeView> Views => _views.Values;
     private readonly Dictionary<(int, int), TreePiece> _pieces = new();
     /// <summary>Untouched generated trees near the player, shown as full trees (virtual id → transient data, not in the sim).</summary>
     private readonly Dictionary<int, TreeData> _proxyData = new();
@@ -62,6 +69,8 @@ public partial class TreeManager : Node3D
         Events.Subscribe<PieceLimbed>(OnPieceLimbed);
         Events.Subscribe<LogSold>(OnLogSold);
         Events.Subscribe<TreeClaimed>(OnClaimed);
+        Events.Subscribe<WorkerHaulStarted>(OnHaulStarted);
+        Events.Subscribe<WorkerHaulEnded>(OnHaulEnded);
         Game.Instance.BeforeSave += SyncLogPoses;
         AddChild(new FellingGuide { Name = "FellingGuide" });
         RebuildAll();
@@ -69,6 +78,8 @@ public partial class TreeManager : Node3D
 
     public override void _ExitTree()
     {
+        Events.Unsubscribe<WorkerHaulStarted>(OnHaulStarted);
+        Events.Unsubscribe<WorkerHaulEnded>(OnHaulEnded);
         Events.Unsubscribe<TreeSpawned>(OnSpawned);
         Events.Unsubscribe<TreeRemoved>(OnRemoved);
         Events.Unsubscribe<TreesCleared>(OnCleared);
@@ -317,6 +328,13 @@ public partial class TreeManager : Node3D
             Beaver.Input.Rumble.Play(0.3f, 0.6f, 0.5f);
             UI.Hud.Instance?.Callout("TIMBER!", new Color("F2B544"), 1.4f);
         }
+        else if (WorkerDb.IsWorker(e.PlayerId) && Beaver.Player.PlayerController.Local is { } me
+                 && me.GlobalPosition.DistanceTo(basePos) < WorkerTimberCallout.Value)
+        {
+            // A woodcutter's tree is coming down near you: shout, so you can get out of the way.
+            string who = WorkerDb.Get(Sim.State, WorkerDb.WorkerIdOf(e.PlayerId))?.Name ?? "A woodcutter";
+            UI.Hud.Instance?.Callout($"{who}: TIMBER!", new Color("F2B544"), 1.2f);
+        }
     }
 
     private void OnPieceImpact(TreePiece piece, Vector3 point, float speed)
@@ -428,6 +446,12 @@ public partial class TreeManager : Node3D
     /// </summary>
     public override void _PhysicsProcess(double delta)
     {
+        if (Sim.State.Workers.Count > 0)
+        {
+            using var w = Profiler.Measure("Trees.WorkerLogs");
+            FollowHauledLogs(delta);
+            ReportWorkerLogPoses(delta);
+        }
         if (!BurySnap.Value || _pieces.Count == 0) return;
         _buryTimer -= delta;
         if (_buryTimer > 0) return;
@@ -488,6 +512,71 @@ public partial class TreeManager : Node3D
             }
         }
         return $"{total} buried of {branches} branches on {Instance._pieces.Count} logs\n{sb}".TrimEnd();
+    }
+
+    // ------------------------------------------------------------------ woodcutters' logs
+
+    /// <summary>While a woodcutter hauls a log the sim moves it: the physics body turns kinematic and follows.</summary>
+    private void OnHaulStarted(WorkerHaulStarted e)
+    {
+        if (PieceOf(e.TreeId, e.PieceStart) is not { } piece) return;
+        piece.FreezeMode = RigidBody3D.FreezeModeEnum.Kinematic;
+        piece.Freeze = true;
+    }
+
+    private void OnHaulEnded(WorkerHaulEnded e)
+    {
+        if (PieceOf(e.TreeId, e.PieceStart) is not { } piece || !IsInstanceValid(piece)) return;
+        piece.Freeze = false;
+        piece.Sleeping = false;
+    }
+
+    private void FollowHauledLogs(double delta)
+    {
+        float k = 1f - Mathf.Exp(-HaulSmoothing.Value * (float)delta);
+        foreach (var piece in _pieces.Values)
+        {
+            if (!IsInstanceValid(piece)) continue;
+            var span = Data(piece.TreeId)?.Pieces.Find(p => p.Start == piece.Span.Start && !p.IsStump);
+            bool hauled = span is { HauledBy: not 0, Pose: not null };
+            // Read from the state, not just the events, so a game loaded mid-haul follows too.
+            if (hauled != piece.Freeze)
+            {
+                piece.FreezeMode = RigidBody3D.FreezeModeEnum.Kinematic;
+                piece.Freeze = hauled;
+                if (!hauled) piece.Sleeping = false;
+            }
+            if (!hauled) continue;
+            var pose = span!.Pose!;
+            var target = new Transform3D(new Basis(new Quaternion(pose.Qx, pose.Qy, pose.Qz, pose.Qw)), new Vector3(pose.X, pose.Y, pose.Z));
+            var current = piece.GlobalTransform;
+            if (current.Origin.DistanceTo(target.Origin) > 6f) { piece.GlobalTransform = target; continue; }
+            piece.GlobalTransform = current.InterpolateWith(target, k);
+        }
+    }
+
+    private double _poseReportTimer;
+
+    /// <summary>
+    /// Woodcutters walk to where their logs really lie: logs they're working on report their pose to the sim
+    /// once they've come to rest (physics outcome → world command; host-authoritative in co-op).
+    /// </summary>
+    private void ReportWorkerLogPoses(double delta)
+    {
+        _poseReportTimer -= delta;
+        if (_poseReportTimer > 0) return;
+        _poseReportTimer = 0.5;
+        List<(int, int, LogPose)>? poses = null;
+        foreach (var w in Sim.State.Workers)
+        {
+            if (w.PieceStart < 0 || PieceOf(w.TreeId, w.PieceStart) is not { } piece || !IsInstanceValid(piece)) continue;
+            if (piece.Freeze || piece.Joint != null) continue;
+            if (!piece.Sleeping && (piece.LinearVelocity.Length() > 0.4f || piece.AngularVelocity.Length() > 0.4f)) continue;
+            var q = piece.GlobalBasis.GetRotationQuaternion();
+            var o = piece.GlobalPosition;
+            (poses ??= new()).Add((piece.TreeId, piece.Span.Start, new LogPose(o.X, o.Y, o.Z, q.X, q.Y, q.Z, q.W)));
+        }
+        if (poses != null) Sim.Execute(new SetLogPosesCommand(poses));
     }
 
     private void OnPieceLimbed(PieceLimbed e)

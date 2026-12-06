@@ -35,22 +35,23 @@ project.godot, Beaver.csproj     Godot 4.7.2 C# project (Godot.NET.Sdk 4.7.2, ne
 scenes/Main.tscn                 Entry scene (GameWorld)
 debug/                           autoexec.cfg + quick_commands.cfg (dev console scripts, shipped)
 src/Core/        PURE C#         Log, EventBus, Profiler, NumberFormat
-src/Sim/         PURE C#         GameState, Simulation (fixed tick), commands, events, Economy, Upgrades (UpgradeDb + buy command; tools and requirements), Progression (stats, challenges, XP/levels; runs on every emitted event), Orders (Foreman's Office order board; sold logs fill taken orders), Skills (skill tree: points from levels, effects on named stats), Players (saved pose)
+src/Sim/         PURE C#         GameState, Simulation (fixed tick), commands, events, Economy, Upgrades (UpgradeDb + buy command; tools and requirements), Progression (stats, challenges, XP/levels; runs on every emitted event), Orders (Foreman's Office order board; sold logs fill taken orders), Skills (skill tree: points from levels, effects on named stats), DayClock (in-game days), Workers + WorkerSystem (hired woodcutters: wages, fell/limb/haul AI), Players (saved pose)
 src/Save/        PURE C#         SaveSystem (JSON, atomic writes, .bak, migrations)
 src/DevConsole/  PURE C#         Console engine: [ConCommand], CVar<T>, parser, autocomplete
 src/Bootstrap/   Godot           Game autoload (owns everything, Quit saves), KeyBinds, AutoSave (continue at launch, autosave, "Saved" toast)
 src/Input/       Godot           Actions, InputSetup (default bindings), InputDevices, InputPrompts, Rumble
 src/Debug/       Godot           Console UI, perf overlay, engine/game console commands
-src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person), Knockdown (moving logs knock you over)
-src/World/       Godot           GameWorld (builds the scene from the generated map), TerrainView (chunked LOD terrain + collision), SellArea (log yard), ToolShed (opens the shop), ForemansOffice (opens the order board)
+src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person), CameraOcclusion (pulls the camera in for trunks/branches/foliage), Knockdown (moving logs knock you over)
+src/World/       Godot           GameWorld (builds the scene from the generated map), TerrainView (chunked LOD terrain + collision), SellArea (log yard), ToolShed (opens the shop), ForemansOffice (opens the order board), Bunkhouse (woodcutters live here; opens the crew screen)
 src/Trees/       Godot           TrunkMeshBuilder, BranchMeshBuilder, TreeView (standing), TreePiece (log), TreeManager, FellingGuide,
                                  ForestView (MultiMesh forest streaming + full-tree proxies), TreePrototypes (shared variant meshes)
 src/Tools/       Godot           IChopTool, AxeTool (swing state machine), ChainsawTool (continuous cuts + auto-limbing), ChopTargeting (raycast + aim assist), LogDragger (drag logs by the end)
+src/Workers/     Godot           WorkerManager (crew views, notices, worker.* commands), WorkerView (placeholder woodcutter)
 src/Fx/          Godot           FxManager (pooled particles/audio), SynthSounds (placeholder audio)
-src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints), LogInfoCard (size/weight/value card + bucking preview), Compass (log yard marker), ShopMenu (upgrade shop), PauseMenu (resume/settings/save/new world/quit), UiStyle (shared menu look), Toasts (slide-in notices), UpgradeAlerts ("you can afford" notices), ChallengeTracker (level/XP + active challenges + taken orders), OrderBoard (Foreman's Office orders), SkillTree (K / D-pad up / pause menu)
+src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints), LogInfoCard (size/weight/value card + bucking preview), Compass (log yard marker), ShopMenu (upgrade shop), PauseMenu (resume/settings/save/new world/quit), UiStyle (shared menu look), Toasts (slide-in notices), UpgradeAlerts ("you can afford" notices), ChallengeTracker (level/XP + active challenges + taken orders), OrderBoard (Foreman's Office orders), CrewBoard + CrewPanel (bunkhouse: hire / haul / let go), SkillTree (K / D-pad up / pause menu)
 src/Sim/Trees/   PURE C#         TrunkGrid, Branches, TreeData, species db, ChopRules cvars, LogPricing, LogInfo (mass/value/weight class/split), tree commands/events
 src/Sim/World/   PURE C#         Noise, WorldParams, WorldMap (heightfield from seed), ForestGen (deterministic trees), TreeClaims
-data/            JSON            trees.json (species + branches), hints.json, world.json (map generation), upgrades.json (shop tracks + prices), challenges.json (challenge ladders, rewards, XP curve), orders.json (order templates), skills.json (skill tree). Needs an export include filter before shipping.
+data/            JSON            trees.json (species + branches), hints.json, world.json (map generation), upgrades.json (shop tracks + prices), challenges.json (challenge ladders, rewards, XP curve), orders.json (order templates), skills.json (skill tree), workers.json (crew cap, wages, woodcutter speeds). Needs an export include filter before shipping.
 tests/Beaver.Tests               xUnit tests for the PURE folders (has .gdignore)
 docs/                            Design docs
 ```

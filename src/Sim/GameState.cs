@@ -54,6 +54,14 @@ public sealed class GameState
     /// <summary>Learned skills (ids). Points come from levels, see <see cref="SkillDb"/>.</summary>
     public HashSet<string> Skills { get; set; } = new();
 
+    /// <summary>In-game day (starts at 1) and seconds into it. See <see cref="DayClock"/>.</summary>
+    public int Day { get; set; } = 1;
+    public double TimeOfDay { get; set; }
+
+    /// <summary>Hired woodcutters (see <see cref="WorkerSystem"/>).</summary>
+    public List<Worker> Workers { get; set; } = new();
+    public int NextWorkerId { get; set; } = 1;
+
     public double GetStat(string id) => Stats.TryGetValue(id, out var v) ? v : 0;
 
     public double GetResource(string id) => Resources.TryGetValue(id, out var v) ? v : 0;

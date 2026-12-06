@@ -139,6 +139,9 @@ public partial class LogDragger : Node
 
     public override void _Process(double delta)
     {
+        // A woodcutter started hauling a log you had roped: it's theirs now.
+        foreach (var r in _ropes.ToList())
+            if (IsInstanceValid(r.Log) && r.Log.Freeze) Untie(r.Log, "a woodcutter took it");
         bool blocked = Game.Instance.GameplayInputBlocked || _player.Knockdown.IsDown;
         // At the tool shed (empty-handed), Interact opens the shop instead.
         bool atShed = !IsDragging && Beaver.World.ToolShed.Instance?.PlayerInRange == true;
@@ -226,7 +229,8 @@ public partial class LogDragger : Node
         var node = hit["collider"].AsGodotObject() as Node;
         var piece = node as TreePiece ?? node?.GetParent() as TreePiece;
         var point = hit["position"].AsVector3();
-        if (piece == null || piece.Joint != null || point.DistanceTo(_player.Chest) > Reach.Value) return null;
+        // Logs a woodcutter is hauling (kinematic) can't be roped.
+        if (piece == null || piece.Joint != null || piece.Freeze || point.DistanceTo(_player.Chest) > Reach.Value) return null;
 
         // Tie the rope right where you aimed. On a branch, tie it to the trunk at that height instead.
         var local = piece.ToLocal(point);

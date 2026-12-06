@@ -89,6 +89,8 @@ public sealed partial class SaveSystem
         file.State.Challenges ??= new Dictionary<string, ChallengeProgress>();
         file.State.Orders ??= new List<Order>();
         file.State.Skills ??= new HashSet<string>();
+        file.State.Workers ??= new List<Worker>();
+        if (file.State.Day < 1) file.State.Day = 1;
         file.FormatVersion = CurrentFormatVersion;
     }
 

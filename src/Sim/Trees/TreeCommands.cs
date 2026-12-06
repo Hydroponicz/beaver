@@ -154,6 +154,7 @@ public sealed record ChopCommand(int TreeId, float Height, float Angle, float Po
     {
         int bands = tree.EnsureGrid().Bands;
         tree.State = TreeState.Felled;
+        tree.FelledBy = ctx.PlayerId;
         tree.FellBand = band;
         tree.FallAngle = fallAngle;
         tree.Pieces.Clear();
@@ -222,7 +223,7 @@ public sealed record SetLogPosesCommand(IReadOnlyList<(int TreeId, int PieceStar
         foreach (var (treeId, start, pose) in Poses)
         {
             var piece = ctx.State.Trees.Find(t => t.Id == treeId)?.Pieces.Find(p => p.Start == start && !p.IsStump);
-            if (piece != null) piece.Pose = pose;
+            if (piece != null && piece.HauledBy == 0) piece.Pose = pose; // a woodcutter's sim moves hauled logs
         }
     }
 }

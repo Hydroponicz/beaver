@@ -36,6 +36,7 @@ public partial class GameWorld : Node3D
 
         AddChild(new Beaver.Fx.FxManager { Name = "Fx" });
         AddChild(new Beaver.Trees.TreeManager { Name = "Trees" });
+        AddChild(new Beaver.Workers.WorkerManager { Name = "Workers" });
         AddChild(new Beaver.UI.Hud { Name = "Hud" });
         // Log yard behind the spawn: sparse start area, the forest is in front.
         var yard = new Vector3(map.Params.YardX, 0, map.Params.YardZ);
@@ -46,8 +47,12 @@ public partial class GameWorld : Node3D
         // Foreman's Office on the other side of the yard (order board out front, facing camp).
         var office = new Vector3(yard.X - 9f, 0, yard.Z - 2f);
         AddChild(new ForemansOffice { Name = "ForemansOffice", Position = office with { Y = map.Height(office.X, office.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
+        // Bunkhouse past the tool shed, in line with the other buildings (woodcutters live and are hired here).
+        var bunk = new Vector3(yard.X + Beaver.Sim.WorkerDb.Settings.BunkhouseX, 0, yard.Z + Beaver.Sim.WorkerDb.Settings.BunkhouseZ);
+        AddChild(new Bunkhouse { Name = "Bunkhouse", Position = bunk with { Y = map.Height(bunk.X, bunk.Z) }, RotationDegrees = new Vector3(0, 180, 0) });
         AddChild(new Beaver.UI.ShopMenu { Name = "ShopMenu" });
         AddChild(new Beaver.UI.OrderBoard { Name = "OrderBoard" });
+        AddChild(new Beaver.UI.CrewBoard { Name = "CrewBoard" });
         AddChild(new Beaver.UI.SkillTree { Name = "SkillTree" });
         AddChild(new Beaver.UI.PauseMenu { Name = "PauseMenu" });
         AddChild(new Beaver.UI.Toasts { Name = "Toasts" });

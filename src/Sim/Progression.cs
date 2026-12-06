@@ -133,6 +133,7 @@ public static class Progression
     /// <summary>Called by the simulation for every event it emits.</summary>
     public static void OnEvent(SimContext ctx, SimEvent evt)
     {
+        if (ByWorker(ctx.State, evt)) return; // your crew's work earns money, not your XP or challenges
         var (stat, amount) = StatFor(evt);
         if (stat == null) return;
         var state = ctx.State;
@@ -147,6 +148,18 @@ public static class Progression
         CheckCompleted(ctx);
         Activate(state); // newly unlocked challenges count from after this event
     }
+
+    private static bool ByWorker(GameState state, SimEvent evt) => evt switch
+    {
+        TreeFelled e => WorkerDb.IsWorker(e.PlayerId),
+        BranchCut e => WorkerDb.IsWorker(e.PlayerId),
+        LogSplit e => WorkerDb.IsWorker(e.PlayerId),
+        LogSold e => WorkerDb.IsWorker(e.PlayerId),
+        // A branch snapping off by itself finishes the log of whoever felled it.
+        PieceLimbed e => WorkerDb.IsWorker(e.PlayerId)
+            || (e.PlayerId == Simulation.WorldPlayerId && state.Trees.Find(t => t.Id == e.TreeId)?.FelledBy is int by && WorkerDb.IsWorker(by)),
+        _ => false,
+    };
 
     private static (string? Stat, double Amount) StatFor(SimEvent evt) => evt switch
     {

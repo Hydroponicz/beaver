@@ -39,7 +39,8 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
 - Players hire NPC drivers/operators for vehicles and machines.
 - **Wages are an ongoing money sink**, which keeps automation balanced: automating is a choice with a cost.
 - NPC vehicles follow routes/roads defined by players. When no player is near, they are simulated abstractly (travel time along the route), not with full physics.
-- To decide: NPC skill levels / upgrades, whether NPCs are slower than a good player.
+- **Decided (M4):** woodcutters work at half the speed of an unupgraded level-1 player and are paid every in-game day. See the 2026-12-06 crew entry in the decisions log.
+- To decide: NPC experience / upgrades (producer: maybe later workers gain experience and work faster).
 
 ## Factories (idle layer)
 - Sawmill first, then factories such as a furniture factory, with more to brainstorm.
@@ -246,7 +247,32 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Data:** `data/skills.json` (`effects` multiply or add to named stats); `LearnSkillCommand` / `ResetSkillsCommand` in the sim.
   - **Claude's note:** at 1 point per level a player has ~3–5 points by the chainsaw. If choices feel too slow, raise `pointsPerLevel` or lower the XP curve rather than making skills cheaper.
 
+- 2026-12-06 — **M4 starts: hired woodcutters (built).** Producer: choppers take wages every in-game day, cut and limb trees, and the player chooses whether they haul the logs to the yard or leave them. They work about half as fast as a level-1 player with no upgrades. Cap the crew at 4 to start. Later, maybe workers gain experience and work faster.
+  - **Hiring:** Crew tab on the Foreman's Office board at first; moved to its own bunkhouse the same day (see the bunkhouse entry). Up to 4 woodcutters (`maxWorkers` in `data/workers.json`). Hiring pays the wage for what's left of today; then wages come out at the start of every day.
+  - **In-game day:** there was none, so the sim now has a day clock (`time.day_length`, 10 real minutes by default). No day/night lighting yet: it only drives wages. Shown under the money once you have a crew ("Day 3 · crew 2 · wages in 4:12").
+  - **Can't pay:** a worker you can't pay stops ("Unpaid", red tag) and goes back to work by itself as soon as you have the money (it takes the owed wage then). Nothing piles up beyond one owed day.
+  - **What they do:** walk to the untouched forest tree nearest the log yard (short hauls first; they never touch a tree you've hit, and two workers never pick the same tree), notch it on the fall side, back-cut from the other side so it falls away from the yard (a directed fell), wait for it to land, limb it branch by branch, then either drag it to the yard and sell it (money to you) or leave it limbed and go to the next tree. Hauling is a per-worker toggle.
+  - **Speed:** one axe hit per second at the unupgraded axe's power (the player swings about every 0.5 s), one branch per second when limbing, walk 3 m/s, haul 1.5 m/s. All in `data/workers.json`; `worker.speed` multiplies everything for testing.
+  - **Wage $60/day** to start. First measurement: a woodcutter sells about $110–150 of small near-yard logs per 10-minute day, so they pay for themselves about twice over. Hauls get longer as the near trees run out, which is the setup for M5 vehicles.
+  - **Your progress is yours:** crew work earns money and fills orders, but no XP, stats or challenges (otherwise you'd level up and get skill points idly).
+  - **How it runs:** woodcutters are sim data (co-op ready, saved). They chop through the same commands as you. Logs still fall with real physics and report where they land; while a worker hauls a log the sim moves it (kinematic, it slides along the ground and doesn't snag, and you can't rope it). A "Name: TIMBER!" callout warns you when a worker's tree comes down within 40 m.
+  - **Known placeholders:** capsule look, they walk in straight lines through trees and over logs, hauled logs pass through trees. Claude's note: fine for testing the loop; real pathing belongs with roads (M5).
+  - **Later:** worker experience / levels (producer's idea), a way to point the crew at an area of the forest.
+
+- 2026-12-06 — **Bunkhouse, and 30-minute days.** Producer: a new building for hiring workers (a basic barrack); each in-game day 30 minutes, and later, with a day/night cycle, 20 minutes of day and 10 of night.
+  - **Bunkhouse** past the tool shed, in line with the office, yard and shed (all facing camp, so it isn't in the way of logs dragged in from the forest). A long low log barrack with a porch, chimney and a "HIRING" sign by the door: Interact there opens the crew screen (hire / hauling on/off / let go). One bunk window lights up per woodcutter. New hires walk out of its door and unpaid woodcutters walk back and wait in front of it. The Crew tab on the office board is gone: the office is orders only again. Position: `bunkhouseX/Z` in `data/workers.json`.
+  - **Days are 30 real minutes** (`time.day_length` 1800). Wages are per day, so the wage went from $60 to **$180** to keep the same cost per minute (a woodcutter still roughly pays for themselves twice over). Hiring still only charges the rest of today, but at the start of a day that's the full $180, a bigger first step than before.
+  - **Day/night later:** the plan is 20 minutes of daylight and 10 of night inside the same 30-minute day, so the clock and wages won't change when lighting arrives. Open question for then: do woodcutters work at night (slower? lanterns?) or go back to the bunkhouse?
+
+- 2026-12-06 — **Camera pulls in for trees.** Producer: while chopping, a tree behind them clipped into the camera and they couldn't see where they were striking. The spring arm only collided with the ground, and standing trees have no branch or foliage colliders.
+  - The third-person camera now checks its line against nearby trees' data (tapered trunk, branch wood, pine tiers, broadleaf tufts, top tuft) and moves in front of anything in the way. It snaps in at once, so you never look through bark, and eases back out (`cam.collide_return`), so walking past a tree doesn't make the view pump.
+  - If you stand under a low branch, that branch is ignored instead of collapsing the camera onto your head.
+  - Checked against the tree data, not physics shapes: no new colliders on the dozens of nearby proxy trees, and the cost shows as `Camera.Occlusion` in the profiler.
+  - Logs on the ground don't pull the camera in: a log you drag behind you would keep yanking it forward.
+  - Tunables: `cam.collide_trees` (on/off, saved), `cam.collide_foliage` (how much foliage counts as solid, 0 = trunks and branch wood only), `cam.collide_radius`, `cam.collide_step`. `cam.info` prints the current room. Claude's note: if foliage pulling in feels jumpy in dense forest, try `cam.collide_foliage 0.5`, or 0 for trunks only.
+
 ## Open questions
+- Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?
 - Skills per player or per team in co-op (team-wide for now, like upgrades).
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).
 - Regrowth: procedural maps + replanting, or map reset + prestige? (Decide before M8.)

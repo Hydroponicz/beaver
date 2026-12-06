@@ -22,6 +22,7 @@ public partial class ChallengeTracker : Control
     private VBoxContainer _box = null!;
     private Label _level = null!;
     private Label _skillPoints = null!;
+    private Label _day = null!;
     private ProgressBar _xpBar = null!;
     private VBoxContainer _rows = null!;
     private VBoxContainer _orders = null!;
@@ -37,6 +38,10 @@ public partial class ChallengeTracker : Control
         _box.AddThemeConstantOverride("separation", 4);
         AddChild(_box);
 
+        // Day and payday, once you have a crew.
+        _day = UiStyle.Label("", 16, Beaver.Workers.WorkerManager.Accent);
+        _day.HorizontalAlignment = HorizontalAlignment.Right;
+        _box.AddChild(_day);
         _level = UiStyle.Label("", 17, Xp);
         _level.HorizontalAlignment = HorizontalAlignment.Right;
         _box.AddChild(_level);
@@ -100,6 +105,14 @@ public partial class ChallengeTracker : Control
         var (level, into, needed) = ChallengeDb.LevelFor(state.Xp);
         int free = SkillDb.PointsFree(state);
         _level.Text = $"Level {level}   {into:0}/{needed:0} XP";
+        _day.Visible = state.Workers.Count > 0;
+        if (_day.Visible)
+        {
+            var left = System.TimeSpan.FromSeconds(DayClock.SecondsLeft(state));
+            int unpaid = state.Workers.Count(w => w.Task == WorkerTask.Unpaid);
+            _day.Text = $"Day {state.Day}   ·   crew {state.Workers.Count}   ·   wages in {(int)left.TotalMinutes}:{left.Seconds:00}" + (unpaid > 0 ? $"   ·   {unpaid} unpaid" : "");
+            _day.Modulate = unpaid > 0 ? UiStyle.Bad : Colors.White;
+        }
         _skillPoints.Visible = free > 0;
         _skillPoints.Text = $"{free} skill point{(free == 1 ? "" : "s")} to spend  [{Beaver.Input.InputPrompts.For(Beaver.Input.Actions.Skills)}]";
         _xpBar.Value = needed > 0 ? into / needed : 0;
