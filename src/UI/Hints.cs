@@ -141,11 +141,14 @@ public partial class Hints : Control
 
     private void OnSold(LogSold e)
     {
+        if (WorkerDb.IsWorker(e.PlayerId)) return; // your crew's sales don't teach you anything
         Complete("sold");
         Show("shop");
         // A few sales in, point at the Foreman's Office (unless you've found it already).
         var state = Game.Instance.Sim.State;
         if (state.GetStat(Stats.LogsSold) >= 3 && !Orders.Taken(state).Any()) Show("orders");
+        // Later, once you could afford a few days of wages, point at hiring.
+        else if (state.GetStat(Stats.LogsSold) >= 10 && state.Workers.Count == 0 && state.Money >= WorkerDb.Settings.WagePerDay * 3) Show("crew");
     }
 
     private void OnBranchCut(BranchCut e) { if (e.PlayerId == Simulation.LocalPlayerId) Complete("branch_cut"); }

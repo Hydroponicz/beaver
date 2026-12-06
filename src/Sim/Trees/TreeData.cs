@@ -18,6 +18,8 @@ public sealed class TrunkSpan
     /// Null for stumps/standing trees and logs that haven't been saved yet.
     /// </summary>
     public LogPose? Pose { get; set; }
+    /// <summary>Id of the woodcutter dragging this log to the yard (0 = none). While set, the sim owns <see cref="Pose"/>.</summary>
+    public int HauledBy { get; set; }
 
     public bool Contains(int band) => band >= Start && band < End;
     public int Length => End - Start;
@@ -47,6 +49,8 @@ public sealed class TreeData
     public float? FaceAngle { get; set; }
     public float FallAngle { get; set; }
     public int FellBand { get; set; } = -1;
+    /// <summary>Player id that felled it (woodcutters have their own ids, see WorkerDb). Null while standing.</summary>
+    public int? FelledBy { get; set; }
 
     /// <summary>Cut grid. Null until the first hit (keeps big forests cheap to store).</summary>
     public TrunkGrid? Grid { get; set; }

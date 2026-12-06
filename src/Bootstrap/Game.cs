@@ -152,6 +152,11 @@ public partial class Game : Node
         using var k = FileAccess.Open(skills, FileAccess.ModeFlags.Read);
         if (k == null) Log.Error($"Missing {skills}");
         else Log.Debug($"Loaded {Beaver.Sim.SkillDb.LoadJson(k.GetAsText())} skills.");
+
+        const string workers = "res://data/workers.json";
+        using var wk = FileAccess.Open(workers, FileAccess.ModeFlags.Read);
+        if (wk == null) Log.Error($"Missing {workers}");
+        else Log.Debug($"Loaded crew settings (max {Beaver.Sim.WorkerDb.LoadJson(wk.GetAsText())} woodcutters).");
     }
 
     public override void _Notification(int what)

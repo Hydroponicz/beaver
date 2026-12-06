@@ -61,7 +61,12 @@ public sealed class Simulation
 
     public IReadOnlyList<ISimSystem> Systems => _systems;
 
-    public Simulation() { _ctx = new SimContext(this); }
+    public Simulation()
+    {
+        _ctx = new SimContext(this);
+        AddSystem(new DayClock());
+        AddSystem(new WorkerSystem());
+    }
 
     public void AddSystem(ISimSystem system) => _systems.Add(system);
 

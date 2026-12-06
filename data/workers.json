@@ -1,0 +1,23 @@
+// Woodcutters you hire at the Foreman's Office (Crew tab). They fell and limb trees near the log yard,
+// then drag the logs to the yard and sell them (or leave them, per worker). Wages every in-game day
+// (time.day_length, 600 s by default); hiring pays the rest of today. Unpaid workers wait until you can pay.
+// Speed: the player swings about every 0.5 s at axe power 0.5, so hitInterval 1.0 + hitPower 0.5 = half
+// an unupgraded level-1 player. Tune live with worker.speed (multiplies everything) and the commands in worker.*.
+{
+  "maxWorkers": 4,
+  "minLevel": 1,
+  "wagePerDay": 60,
+  "hitInterval": 1.0,
+  "hitPower": 0.5,
+  "limbInterval": 1.0,
+  "walkSpeed": 3.0,
+  "haulSpeed": 1.5,
+  "searchRadius": 180,
+  "maxSlope": 30,
+  "chopHeight": 0.6,
+  "fellWait": 4.0,
+  "sellDistance": 4,
+  "spawnX": -9,
+  "spawnZ": -4,
+  "names": [ "Arvid", "Bea", "Cormac", "Dagny", "Esko", "Freya", "Gus", "Hilde", "Ivo", "Juniper", "Kalle", "Liv", "Magnus", "Nell", "Otto", "Pia" ]
+}
