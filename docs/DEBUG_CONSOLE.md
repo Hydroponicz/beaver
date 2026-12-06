@@ -55,7 +55,7 @@ Add after `--` in the editor's run arguments or on the command line:
 | Camera | vars `cam.*` (sensitivity, invert, FOV, distance, shoulder, first person...) |
 | Input | `input.simkey`, `input.hold <action> <s>`, `input.device`, `input.joys`, `input.prompts`, `input.bindings`, `rumble`; vars `input.deadzone`, `input.rumble` |
 | Engine | `timescale`, `fps_max`, `vsync`, `window`, `scene.reload`, `perf`, `gc`, `log.level`, `screenshot`, `settings.save`, `version`, `quit` |
-| Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.limb [count] [id]`, `tree.logs` (butt/top positions, mass, branches, logs rescued from under the ground); vars `tree.*` (ground_rescue, sway, hinge_break, fall_push, impact_speed, spacing, branch_hitbox, snap_down) |
+| Trees | `tree.spawn [species]`, `tree.forest`, `tree.clear`, `tree.reset`, `tree.list`, `tree.info <id>`, `tree.fell <id>`, `tree.limb [count] [id]`, `tree.logs` (butt/top positions, mass, branches, logs rescued from under the ground), `tree.buried` (branches inside the ground right now); vars `tree.*` (bury_snap, bury_depth, bury_interval, ground_rescue, sway, hinge_break, fall_push, impact_speed, spacing, branch_hitbox, snap_down) |
 | Felling guide | `guide.status`, `guide.reset`; vars `guide.felling` (0 off / 1 until learned / 2 always), `guide.learned`, `guide.learn_target`, `guide.focus_distance` |
 | Hints | `hints.list`, `hints.show <id>`, `hints.reset`; vars `hints.enabled`, `hints.read_speed` |
 | Chopping rules | vars `chop.*` (backcut_angle, bite, notch_height, notch_widen, clean_bonus, clean_angle, backcut_bonus, backcut_fell_depth, fell_threshold, buck_threshold, face_depth, min_log_bands) |

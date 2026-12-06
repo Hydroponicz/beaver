@@ -178,6 +178,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Decision (Claude's pushback, agreed by default): ropes share your pull.** If every rope pulled at full strength, five ropes would be five times your strength and Stronger Rope would be pointless. Shared pull keeps both tracks meaningful: Extra Ropes is for hauling *several lighter logs* (bucked pieces, small trees) in one trip; Stronger Rope is for *heavier* loads. Walking speed slows with the total weight. `drag.shared_pull 0` gives every rope full strength, if playtesting says shared feels bad.
   - Controls stay on one button: Interact on a free log ties another rope (while you have one spare), Interact on a roped log unties just that one, Interact anywhere else (or Primary) lets go of all. A first-time hint explains it when the second rope is tied.
   - Every roped log is knockdown-safe (`player.knock_rope_safe`), with the same grace after letting go.
+- 2026-12-06 — **Buried branches.** Producer saw birch limbs stuck in the ground. The old rule only ran once when a tree settled and only looked at branch direction, so on slopes (and after rolling or dragging) 8 of 26 test branches stayed buried. Now every branch is checked against the terrain a few times a second and snaps off once it pokes into the ground: 0 buried in the same test.
 
 ## Open questions
 - When to scale to the full 8 km world (own chunked heightmap chosen; 8 km at 2 m spacing = 16M heights = 64 MB, may need 4 m spacing far from camp or streamed collision).

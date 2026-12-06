@@ -36,6 +36,7 @@ but the game is generous. Players should never feel punished or slowed down by r
   - One hit per branch (`LimbCommand`, felled trees only). The branch pops off as debris with a leaf burst; `PieceLimbed` fires when a log has none left.
   - Branch hitboxes are aim-only `Area3D`s shaped like the visible branch (convex hull, ×`tree.branch_hitbox`). As physics shapes they acted like stilts and logs balanced on them butt-up, so felled trees lie on the ground.
   - When a felled log settles, branches pointing into the ground (`tree.snap_down`) snap off (world command, leaf burst). They'd be unreachable otherwise, and it trims limbing by ~a third.
+  - On top of that, any branch whose wood or leaf tuft pokes into the terrain snaps off (`tree.bury_snap`, `tree.bury_depth`, checked every `tree.bury_interval` s against the heightfield). This covers slopes, logs that roll later and logs being dragged. `tree.buried` lists any branch still in the ground (should be none).
   - Unlimbed logs will still sell, at a lower price (M2 economy).
 - **Bucking:** cut the trunk into logs. Uses the same cut-grid system along the trunk's length.
 - Logs become simple physics objects / sim items for carrying, skidding and trucking.
