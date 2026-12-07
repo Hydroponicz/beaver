@@ -650,16 +650,23 @@ public partial class TreeManager : Node3D
         return $"Facing {best.Name} at {fraction:0.00} of its length.";
     }
 
-    [ConCommand("tree.spawn", "Spawn a tree in front of the player: tree.spawn [species] [distance]")]
-    private static string Spawn(string species = "pine", float distance = 3f)
+    [ConCommand("tree.spawn", "Spawn a tree in front of the player: tree.spawn [species] [distance] [size: 0 = random, else 0..1 from the species' smallest to biggest]")]
+    private static string Spawn(string species = "pine", float distance = 3f, float size = 0f)
     {
         if (!TreeSpeciesDb.Has(species)) return $"Unknown species '{species}'. Known: {string.Join(", ", TreeSpeciesDb.All.Select(s => s.Id))}";
         var player = PlayerController.Local ?? throw new InvalidOperationException("No player.");
         var forward = -player.Rig.YawBasis.Z;
         var pos = player.GlobalPosition + forward * distance;
-        Game.Instance.Sim.Execute(SpawnTreeCommand.Random(species, pos.X, Game.Instance.Sim.World.Height(pos.X, pos.Z), pos.Z, new Random()));
+        var cmd = SpawnTreeCommand.Random(species, pos.X, Game.Instance.Sim.World.Height(pos.X, pos.Z), pos.Z, new Random());
+        if (size > 0f)
+        {
+            var def = TreeSpeciesDb.Get(species);
+            float t = Mathf.Clamp(size, 0f, 1f);
+            cmd = cmd with { Height = Mathf.Lerp(def.HeightMin, def.HeightMax, t), Radius = Mathf.Lerp(def.RadiusMin, def.RadiusMax, t) };
+        }
+        Game.Instance.Sim.Execute(cmd);
         Game.Instance.PumpSimEvents();
-        return $"Spawned {species}.";
+        return $"Spawned {species} ({cmd.Height:0.0} m tall, {cmd.Radius * 200:0} cm across).";
     }
 
     [ConCommand("tree.forest", "Spawn trees in a ring around the player: tree.forest [count] [radius]")]

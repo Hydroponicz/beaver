@@ -513,6 +513,16 @@ public partial class VehicleManager : Node3D
         return $"{hc.Log.Name} ({hc.Log.Mass:0} kg) → skidder #{hc.Skidder.VehicleId}: {m.HookPromptText()}";
     }
 
+    [ConCommand("winch.peak", "Worst hooked-log behaviour since the last call (relative speed, spin, depth inside the skidder / ground), then reset: winch.peak")]
+    private static string PeakCmd()
+    {
+        var s = Nearest();
+        if (s == null) return "No vehicle.";
+        string text = $"peak: log speed vs skidder {s.PeakRelSpeed:0.0} m/s, spin {s.PeakSpin:0.0} rad/s, inside skidder {s.PeakInside * 100:0} cm, under ground {Mathf.Max(0, s.PeakUnder) * 100:0} cm";
+        s.ResetPeaks();
+        return text;
+    }
+
     [ConCommand("winch.drop", "Drop every log off the winch")]
     private static string DropCmd()
     {

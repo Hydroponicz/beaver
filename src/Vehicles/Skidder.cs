@@ -61,10 +61,16 @@ public partial class Skidder : RigidBody3D
     private static readonly CVar<float> Volume = new CVar<float>("skidder.volume", -6f, "Engine volume (dB)").WithRange(-60f, 12f);
 
     // ---- winch
-    private static readonly CVar<float> CableStiffness = new CVar<float>("winch.stiffness", 120000f, "Cable stiffness (N per m of stretch)").WithRange(100f, 5000000f);
-    private static readonly CVar<float> CableDamping = new CVar<float>("winch.damping", 9000f, "Cable damping (N per m/s)").WithRange(0f, 500000f);
+    // The cable and the keep-out push are springs tuned by how fast they respond (Hz) rather than N/m: the force
+    // scales with the mass being moved, so a 30 kg offcut and a 3 t butt log both get a firm, stable pull.
+    private static readonly CVar<float> CableHz = new CVar<float>("winch.frequency", 2.5f, "How taut the cable is: how fast it springs back (Hz). Higher = stiffer; above ~6 it gets jittery").WithRange(0.2f, 8f);
+    private static readonly CVar<float> CableDampRatio = new CVar<float>("winch.damping_ratio", 0.9f, "Cable damping (1 = no bounce, lower = springy)").WithRange(0f, 3f);
     private static readonly CVar<float> CableMax = new CVar<float>("winch.max_force", 150000f, "Strongest a cable pulls (N) before the log or skidder has to give").WithRange(100f, 5000000f);
-    private static readonly CVar<float> MinCable = new CVar<float>("winch.min", 0.5f, "Shortest cable when fully reeled in (m): the log's end hangs this far below the arch").WithRange(0.05f, 5f);
+    private static readonly CVar<float> MinCable = new CVar<float>("winch.min", 1.0f, "Shortest cable (m). Reeling also stops when the choked end reaches the back of the arch").WithRange(0.05f, 5f);
+    private static readonly CVar<float> KeepOutHz = new CVar<float>("winch.keepout_frequency", 4f, "How firmly hooked logs are pushed out of the skidder's body and wheels (Hz)").WithRange(0.2f, 8f);
+    private static readonly CVar<float> SwingDamp = new CVar<float>("winch.swing_damp", 1.2f, "Calms a hooked log's sideways swing relative to the skidder (per second)").WithRange(0f, 20f);
+    private static readonly CVar<float> HookedSpinDamp = new CVar<float>("winch.log_spin_damp", 2.0f, "Spin damping of logs on the winch (stops tumbling and bouncing)").WithRange(0f, 20f);
+    private static readonly CVar<float> MaxRelSpeed = new CVar<float>("winch.max_log_speed", 12f, "Safety cap: a hooked log never moves faster than this relative to the skidder (m/s)").WithRange(1f, 100f);
     private static readonly CVar<float> SkidFriction = new CVar<float>("winch.skid_friction", 0.45f, "Friction of a log on the winch (lying logs: 0.9)").WithRange(0f, 2f);
     private static readonly CVar<float> ReleaseHold = new CVar<float>("winch.release_hold", 0.6f, "Hold this long (s) to drop every log off the winch").WithRange(0f, 5f);
     private static readonly CVar<float> CableThickness = new CVar<float>("winch.thickness", 0.025f, "Cable radius (visual, m)").WithRange(0.005f, 0.2f);
@@ -101,6 +107,42 @@ public partial class Skidder : RigidBody3D
         public float Length;
         public float Tension;
         public PhysicsMaterial? SavedMaterial;
+        public float SavedAngularDamp, SavedLinearDamp;
+        /// <summary>The choked end is up against the back of the arch: reeling stops.</summary>
+        public bool AtStop;
+    }
+
+    // Winch diagnostics (winch.peak): worst log behaviour since the last reset.
+    public float PeakRelSpeed, PeakSpin, PeakInside, PeakUnder;
+    public void ResetPeaks() => PeakRelSpeed = PeakSpin = PeakInside = PeakUnder = 0f;
+
+    /// <summary>The space the skidder's body and wheels take up, in its own frame: hooked logs are kept out of it.</summary>
+    public static readonly Aabb KeepOut = new(new Vector3(-1.45f, -0.75f, -3.1f), new Vector3(2.9f, 3.3f, 5.75f));
+
+    /// <summary>How deep a point (world) is inside the skidder's keep-out box, or 0 (m).</summary>
+    public float InsideDepth(Vector3 world, float radius = 0f)
+    {
+        var l = ToLocal(world);
+        var lo = KeepOut.Position - Vector3.One * radius;
+        var hi = KeepOut.End + Vector3.One * radius;
+        if (l.X <= lo.X || l.X >= hi.X || l.Y <= lo.Y || l.Y >= hi.Y || l.Z <= lo.Z || l.Z >= hi.Z) return 0f;
+        return Mathf.Min(Mathf.Min(l.X - lo.X, hi.X - l.X), Mathf.Min(Mathf.Min(l.Y - lo.Y, hi.Y - l.Y), Mathf.Min(l.Z - lo.Z, hi.Z - l.Z)));
+    }
+
+    private void TrackPeaks(TreePiece log)
+    {
+        var com = ToGlobal(CenterOfMass);
+        Vector3 rel = log.LinearVelocity - (LinearVelocity + AngularVelocity.Cross(log.GlobalPosition - com));
+        PeakRelSpeed = Mathf.Max(PeakRelSpeed, rel.Length());
+        PeakSpin = Mathf.Max(PeakSpin, log.AngularVelocity.Length());
+        var (a, b) = log.AxisWorld();
+        var world = Game.Instance.Sim.World;
+        for (int i = 0; i <= 6; i++)
+        {
+            var p = a.Lerp(b, i / 6f);
+            PeakInside = Mathf.Max(PeakInside, InsideDepth(p, log.Radius * 0.5f));
+            PeakUnder = Mathf.Max(PeakUnder, world.Height(p.X, p.Z) - p.Y);
+        }
     }
 
     public int VehicleId { get; private set; }
@@ -578,7 +620,9 @@ public partial class Skidder : RigidBody3D
                 TreeId = h.TreeId, PieceStart = h.PieceStart, Log = log, Local = local,
                 Length = Mathf.Min(FairleadGlobal.DistanceTo(log.ToGlobal(local)) + 0.4f, WinchLength),
                 SavedMaterial = log.PhysicsMaterialOverride,
+                SavedAngularDamp = log.AngularDamp, SavedLinearDamp = log.LinearDamp,
             };
+            log.AngularDamp = Mathf.Max(log.AngularDamp, HookedSpinDamp.Value);
             log.PhysicsMaterialOverride = new PhysicsMaterial { Friction = SkidFriction.Value, Bounce = c.SavedMaterial?.Bounce ?? 0.05f };
             log.AddCollisionExceptionWith(this); // the load rides up against the arch without fighting the chassis
             if (TreeManager.Instance?.View(log.TreeId) is { } stump) log.AddCollisionExceptionWith(stump.Body);
@@ -599,6 +643,8 @@ public partial class Skidder : RigidBody3D
         if (IsInstanceValid(c.Log))
         {
             if (c.SavedMaterial != null) c.Log.PhysicsMaterialOverride = c.SavedMaterial;
+            c.Log.AngularDamp = c.SavedAngularDamp;
+            c.Log.LinearDamp = c.SavedLinearDamp;
             c.Log.RemoveCollisionExceptionWith(this);
             _rayExclude.Remove(c.Log.GetRid());
         }
@@ -613,33 +659,126 @@ public partial class Skidder : RigidBody3D
     private void WinchPhysics(float dt)
     {
         if (_cables.Count == 0) return;
+        Vector3 com = ToGlobal(CenterOfMass);
         Vector3 lead = FairleadGlobal;
-        Vector3 leadVel = LinearVelocity + AngularVelocity.Cross(lead - ToGlobal(CenterOfMass));
+        Vector3 leadVel = VelocityAt(lead);
         float pull = WinchPull, maxLen = WinchLength;
+        float wCable = Mathf.Tau * CableHz.Value, wKeep = Mathf.Tau * KeepOutHz.Value;
         foreach (var c in _cables.ToList())
         {
             if (!IsInstanceValid(c.Log)) { DropCable(c); continue; }
             var log = c.Log;
+            log.Sleeping = false;
+            TrackPeaks(log);
             Vector3 grab = log.ToGlobal(c.Local);
             Vector3 toLead = lead - grab;
             float dist = toLead.Length();
+            Vector3 dir = dist > 1e-4f ? toLead / dist : Vector3.Up;
+            Vector3 grabVel = LogVelocityAt(log, grab);
+
+            // Cable: pulls only, a mass-scaled spring-damper along the line (stable for any log mass).
             float stretch = dist - c.Length;
             c.Tension = 0f;
-            if (stretch > 0f && dist > 1e-4f)
+            if (stretch > 0f)
             {
-                Vector3 dir = toLead / dist;
-                Vector3 grabVel = log.LinearVelocity + log.AngularVelocity.Cross(grab - log.ToGlobal(log.CenterOfMass));
+                float mEff = PairMass(log, grab, lead, dir);
                 float separating = (leadVel - grabVel).Dot(dir);
-                c.Tension = Mathf.Clamp(stretch * CableStiffness.Value + separating * CableDamping.Value, 0f, CableMax.Value);
-                log.Sleeping = false;
+                c.Tension = Mathf.Clamp(mEff * (wCable * wCable * stretch + 2f * CableDampRatio.Value * wCable * separating), 0f, CableMax.Value);
                 log.ApplyForce(dir * c.Tension, grab - log.GlobalPosition);
                 ApplyForce(-dir * c.Tension, lead - GlobalPosition);
+
+                // Calm the sideways swing of the choked end relative to the arch (pendulum in turns, bouncing).
+                Vector3 relSide = grabVel - leadVel;
+                relSide -= dir * relSide.Dot(dir);
+                if (SwingDamp.Value > 0f && relSide.LengthSquared() > 1e-4f)
+                {
+                    float mSide = PairMass(log, grab, lead, relSide.Normalized());
+                    Vector3 f = -relSide * mSide * Mathf.Min(SwingDamp.Value, 0.5f / dt);
+                    log.ApplyForce(f, grab - log.GlobalPosition);
+                    ApplyForce(-f, lead - GlobalPosition);
+                }
             }
-            // Reeling: shorten while the winch can still beat the pull; pay out freely.
-            if (_reel > 0 && c.Tension < pull) c.Length = Mathf.Max(MinCable.Value, Mathf.Min(c.Length, dist + 0.3f) - WinchSpeed * dt);
+
+            // Keep the log out of the skidder's body and wheels (hooked logs don't collide with it, so the load can
+            // ride up to the arch without fighting the chassis; this keeps them from passing through it instead).
+            c.AtStop = KeepOut_(log, c, wKeep, dt);
+
+            // Safety cap: a hooked log never gets flung (whatever went wrong, it can't fly off).
+            Vector3 rel = log.LinearVelocity - VelocityAt(log.GlobalPosition);
+            if (rel.Length() > MaxRelSpeed.Value)
+                log.LinearVelocity = VelocityAt(log.GlobalPosition) + rel.Normalized() * MaxRelSpeed.Value;
+
+            // Reeling: shorten while the winch can beat the pull and the end isn't up against the arch; pay out freely.
+            if (_reel > 0 && c.Tension < pull && !c.AtStop) c.Length = Mathf.Max(MinCable.Value, Mathf.Min(c.Length, dist + 0.3f) - WinchSpeed * dt);
+            else if (_reel > 0 && c.AtStop) c.Length = Mathf.Max(c.Length, Mathf.Min(dist, maxLen)); // hold, don't keep winding against the stop
             else if (_reel < 0) c.Length = Mathf.Min(maxLen, c.Length + WinchSpeed * 1.5f * dt);
         }
     }
+
+    /// <summary>Velocity of a point fixed to the skidder.</summary>
+    private Vector3 VelocityAt(Vector3 world) => LinearVelocity + AngularVelocity.Cross(world - ToGlobal(CenterOfMass));
+
+    private static Vector3 LogVelocityAt(TreePiece log, Vector3 world) =>
+        log.LinearVelocity + log.AngularVelocity.Cross(world - log.ToGlobal(log.CenterOfMass));
+
+    /// <summary>Inverse mass felt when pushing a body at a point along a direction (mass plus the turning it allows).</summary>
+    private static float InvMassAt(RigidBody3D body, Vector3 point, Vector3 dir)
+    {
+        Vector3 r = point - body.ToGlobal(body.CenterOfMass);
+        Vector3 rn = r.Cross(dir);
+        return 1f / body.Mass + rn.Dot(body.GetInverseInertiaTensor() * rn);
+    }
+
+    /// <summary>Effective mass of the log-skidder pair along a direction at the two points.</summary>
+    private float PairMass(TreePiece log, Vector3 logPoint, Vector3 ownPoint, Vector3 dir) =>
+        1f / Mathf.Max(1e-6f, InvMassAt(log, logPoint, dir) + InvMassAt(this, ownPoint, dir));
+
+    /// <summary>
+    /// Pushes a hooked log's axis out of <see cref="KeepOut"/> (backwards, sideways or up; never forward or down into
+    /// the ground). Returns true when the choked end is up against it (the winch is fully in).
+    /// </summary>
+    private bool KeepOut_(TreePiece log, Cable c, float w, float dt)
+    {
+        var (a, b) = log.AxisWorld();
+        float len = a.DistanceTo(b);
+        // Cheap reject: the whole log is far from the skidder.
+        Vector3 mid = (a + b) * 0.5f;
+        if (mid.DistanceTo(GlobalPosition) > len * 0.5f + 4.5f + log.Radius) return false;
+
+        float pad = log.Radius;
+        Vector3 grab = log.ToGlobal(c.Local);
+        bool atStop = InsideDepth(grab, pad + 0.05f) > 0f; // the choked end is touching: fully reeled in
+        int samples = Mathf.Clamp(Mathf.CeilToInt(len / 0.5f), 2, 40);
+        var basis = GlobalBasis;
+        var lo = KeepOut.Position - Vector3.One * pad;
+        var hi = KeepOut.End + Vector3.One * pad;
+        _inside.Clear();
+        for (int i = 0; i <= samples; i++)
+        {
+            Vector3 p = a.Lerp(b, i / (float)samples);
+            var l = ToLocal(p);
+            if (l.X > lo.X && l.X < hi.X && l.Y > lo.Y && l.Y < hi.Y && l.Z > lo.Z && l.Z < hi.Z) _inside.Add((p, l));
+        }
+        // The push is shared by the points inside, so a log lying along the body isn't pushed many times over.
+        foreach (var (p, l) in _inside)
+        {
+            // Way out: the shallowest of rear, left, right and top.
+            float dz = hi.Z - l.Z, dxp = hi.X - l.X, dxn = l.X - lo.X, dy = hi.Y - l.Y;
+            float depth = dz; Vector3 outLocal = Vector3.Back;
+            if (dxp < depth) { depth = dxp; outLocal = Vector3.Right; }
+            if (dxn < depth) { depth = dxn; outLocal = Vector3.Left; }
+            if (dy < depth) { depth = dy; outLocal = Vector3.Up; }
+            Vector3 n = (basis * outLocal).Normalized();
+            float mEff = PairMass(log, p, p, n) / _inside.Count;
+            float approaching = -(LogVelocityAt(log, p) - VelocityAt(p)).Dot(n);
+            float push = mEff * (w * w * depth + 2f * w * Mathf.Max(0f, approaching));
+            push = Mathf.Min(push, CableMax.Value);
+            log.ApplyForce(n * push, p - log.GlobalPosition);
+            ApplyForce(-n * push, p - GlobalPosition);
+        }
+        return atStop;
+    }
+    private readonly List<(Vector3 World, Vector3 Local)> _inside = new();
 
     public override void _Process(double delta)
     {
@@ -698,7 +837,7 @@ public partial class Skidder : RigidBody3D
     public string Describe()
     {
         var comps = string.Join(" ", _wheels.Select(w => w.Grounded ? $"{w.Comp:0.00}" : "air"));
-        var load = _cables.Count == 0 ? "no logs" : $"{_cables.Count} log(s), {LoadMass:0} kg, cables {string.Join("/", _cables.Select(c => $"{c.Length:0.0}m@{c.Tension / 1000f:0}kN end {EndHeight(c):0.0}m up"))}{(Stalled ? " STALLED" : "")}";
+        var load = _cables.Count == 0 ? "no logs" : $"{_cables.Count} log(s), {LoadMass:0} kg, cables {string.Join("/", _cables.Select(c => $"{c.Length:0.0}m@{c.Tension / 1000f:0}kN end {EndHeight(c):0.0}m up{(c.AtStop ? " (fully in)" : "")}"))}{(Stalled ? " STALLED" : "")}";
         return $"#{VehicleId} at {GlobalPosition:F1}, {ForwardSpeed * 3.6f:0.0} km/h, steer {_steerAngle * 57.3f:0}°, wheels {comps}, {(Upright ? "upright" : "FLIPPED")}{(ParkingBrake ? $", PARKED (held {ParkShove * 100:0} cm off)" : "")}, {(Sleeping ? "asleep" : "awake")}, {load}";
     }
 }

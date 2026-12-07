@@ -289,7 +289,7 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **How it runs:** vehicles, their pose, who drives and which logs are on the winch are sim state (commands, saved, co-op ready). Physics runs on the machine that simulates the vehicle (the driver's in co-op; the host's when parked) and reports its pose. Hooked logs don't collide with their own skidder, so a reeled-in load can't fight the chassis.
   - **Known placeholders / limits:**
     - Box model.
-    - Reversing over your own load passes through it.
+    - (Fixed 2026-12-07) Reversing over your own load passed through it.
     - You can wedge it between trunks in dense forest; reverse out, or use `vehicle.park` to send it home.
     - Standing trees are solid (no pushing small trees over yet).
     - No dust or tyre tracks.
@@ -311,6 +311,17 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
   - **Parking brake (automatic):** sets when you're stopped with no gas, when you hold the handbrake at a standstill, and always when nobody is driving. If you jump out while rolling, it brakes to a stop by itself. It holds the skidder where it stopped, like a brake rather than a slowdown, so it doesn't creep. Grip still limits it, so very steep ground (about 45°+) slides. A hard shove (a log hitting it) slides it instead of springing back. Hill start: pressing gas uphill keeps it held until the engine out-pulls the slope, so it doesn't roll back. HUD shows **(P)** while it's set.
   - **Before:** the old "hold" was a weak slowdown that only worked below walking pace. A parked skidder on 20–30° rolled off at 20–40 km/h. Now it stays within a few cm.
   - **Claude's note:** I made the parking brake automatic rather than a toggle key. A separate button would be one more thing to forget, and forgetting it is exactly what loses the skidder down a hill. Easy to add a manual toggle if you'd like one.
+
+- 2026-12-07 — **Winch fix: logs clipping into the skidder and flying around.** Playtest: the log on the winch clipped through the world and the skidder and flew around; you could reel it in too far.
+  - **Causes:**
+    - The cable was a fixed-stiffness spring (120 kN/m), the same for every log. That's far too stiff for a light piece at 60 physics steps a second, so light logs overshot and got flung.
+    - Hooked logs don't collide with their own skidder, so the arch could winch a log into the chassis. Measured: 1.4 m deep when fully reeled, 30–70 cm while driving and reversing.
+  - **Fixes:**
+    - The cable force scales with the mass being moved: `winch.frequency` 2.5 Hz, `winch.damping_ratio` 0.9 (replacing `winch.stiffness` / `winch.damping`). The same firm, non-bouncy pull for a 100 kg birch or a 700 kg butt log.
+    - A keep-out zone around the skidder's body and wheels. Hooked logs are pushed out of it backwards, sideways or up, never forward or into the ground.
+    - Reeling stops at 1 m of cable (`winch.min`, was 0.5) or when the choked end reaches the back of the arch; the HUD/info says "fully in".
+    - Hooked logs get extra spin damping (`winch.log_spin_damp`) and their sideways swing behind the arch is calmed (`winch.swing_damp`). A safety cap (`winch.max_log_speed`, 12 m/s relative to the skidder) means a log can't be flung whatever happens.
+  - **Measured after** (light birch 113 kg, pine 410 kg and 674 kg, and two logs at once; reel in, drive straight, hard turns, reverse into the load): 0 cm inside the skidder, nothing under the ground, logs spin under 2 rad/s and swing up to about 3 m/s in hard turns. `winch.peak` reports these numbers live.
 
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?
