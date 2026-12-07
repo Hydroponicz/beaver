@@ -35,6 +35,11 @@ public partial class TreeManager : Node3D
         "How far (m) a branch may poke into the ground before it snaps off").WithRange(0f, 5f);
     private static readonly CVar<float> BuryInterval = new CVar<float>("tree.bury_interval", 0.15f,
         "Seconds between buried-branch checks").WithRange(0.02f, 5f);
+    private static readonly CVar<float> WorldSnapLeaves = new CVar<float>("fx.world_snap_leaves", 20f,
+        "Branches that snap off by themselves (crushed under a log, poking into the ground) puff leaves only this close to you (m; 0 = never)").WithRange(0f, 1000f);
+    private static readonly CVar<float> CrewLeaves = new CVar<float>("fx.crew_leaves", 30f,
+        "Woodcutters' limbing puffs leaves only this close to you (m). Their trees landing always show").WithRange(0f, 1000f);
+    private ulong _worldLeavesFrame = ulong.MaxValue;
     private static readonly CVar<float> LandShakeRadius = new CVar<float>("tree.land_shake_radius", 30f, "Distance (m) at which landing shake fades out").WithRange(1f, 200f);
 
     private static readonly CVar<float> WorkerTimberCallout = new CVar<float>("worker.timber_callout", 40f,
@@ -356,6 +361,7 @@ public partial class TreeManager : Node3D
             if (piece.HasBranches)
             {
                 var crown = piece.FoliageCenterWorld();
+                FxManager.Trace("crown impact", crown, $"{piece.Name} landed ({speed:0.0} m/s)");
                 FxManager.Instance?.CrownImpact(crown, Game.Instance.Sim.World.Height(crown.X, crown.Z), tree.Height * 0.2f, strength, colors.Crown, colors.Bark);
             }
         }
@@ -410,8 +416,26 @@ public partial class TreeManager : Node3D
         Vector3 basePoint = piece.GlobalTransform * BranchMeshBuilder.BasePoint(tree, branch);
         Vector3 foliage = piece.GlobalTransform * BranchMeshBuilder.FoliageCenter(tree, branch);
         Vector3 dirWorld = (piece.GlobalBasis * BranchMeshBuilder.Direction(branch)).Normalized();
-        FxManager.Instance?.Leaves(foliage, branch.FoliageSize, colors.Crown);
-        if (e.PlayerId == Simulation.WorldPlayerId) return; // crushed under the log: just a leaf burst
+        // Leaf bursts are for what you're watching. Branches the world snaps off (crushed under a log, poking into
+        // the ground) and the crew's limbing far away used to puff leaves all over the map.
+        bool world = e.PlayerId == Simulation.WorldPlayerId;
+        float range = world ? WorldSnapLeaves.Value : WorkerDb.IsWorker(e.PlayerId) ? CrewLeaves.Value : float.MaxValue;
+        var me = PlayerController.Local;
+        bool show = me == null || me.GlobalPosition.DistanceTo(foliage) <= range;
+        if (show && world)
+        {
+            // Several branches often snap at once: one puff per check is plenty.
+            ulong frame = Engine.GetPhysicsFrames();
+            if (_worldLeavesFrame == frame) show = false;
+            _worldLeavesFrame = frame;
+        }
+        if (show)
+        {
+            FxManager.Trace("branch leaves", foliage, world ? $"{piece.Name}: branch snapped off by the world (crushed or buried)"
+                : WorkerDb.IsWorker(e.PlayerId) ? $"{piece.Name}: a woodcutter limbed it" : $"{piece.Name}: player {e.PlayerId} limbed it");
+            FxManager.Instance?.Leaves(foliage, branch.FoliageSize, colors.Crown);
+        }
+        if (world) return; // crushed under the log or buried: at most a leaf burst
         FxManager.Instance?.Chips(basePoint, dirWorld, colors.Wood, colors.Bark, 0.6f);
         FxManager.Instance?.BranchSnap(basePoint);
         if (BranchMeshBuilder.BuildSingle(tree, branch) is { } mesh)
@@ -432,6 +456,7 @@ public partial class TreeManager : Node3D
             .Select(b => b.Index).ToList();
         Log.Debug($"Log {piece.Name} settled: {crushed.Count} crushed branches snap off");
         if (crushed.Count == 0) return;
+        if (crushed.Count > 0) FxManager.Trace("(next: crushed)", piece.GlobalPosition, $"{piece.Name} settled, {crushed.Count} crushed");
         foreach (int index in crushed) Sim.Execute(new LimbCommand(tree.Id, index), Simulation.WorldPlayerId);
         Game.Instance.PumpSimEvents();
         FxManager.Instance?.BranchSnap(piece.FoliageCenterWorld());
@@ -469,6 +494,7 @@ public partial class TreeManager : Node3D
                 if (BuriedPoint(tree, b, xf, world) is { } at) (snap ??= new()).Add((tree.Id, b.Index, at));
         }
         if (snap == null) return;
+        FxManager.Trace("(next: buried)", snap[0].At, $"{snap.Count} buried branch(es)");
         foreach (var (treeId, index, _) in snap) Sim.Execute(new LimbCommand(treeId, index), Simulation.WorldPlayerId);
         Game.Instance.PumpSimEvents();
         FxManager.Instance?.BranchSnap(snap[0].At);

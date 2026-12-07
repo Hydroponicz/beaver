@@ -323,6 +323,15 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
     - Hooked logs get extra spin damping (`winch.log_spin_damp`) and their sideways swing behind the arch is calmed (`winch.swing_damp`). A safety cap (`winch.max_log_speed`, 12 m/s relative to the skidder) means a log can't be flung whatever happens.
   - **Measured after** (light birch 113 kg, pine 410 kg and 674 kg, and two logs at once; reel in, drive straight, hard turns, reverse into the load): 0 cm inside the skidder, nothing under the ground, logs spin under 2 rad/s and swing up to about 3 m/s in hard turns. `winch.peak` reports these numbers live.
 
+- 2026-12-07 — **Leaf bursts in the distance.** Playtest: while felling, random leaf bursts showed up far away.
+  - **Cause:** with a crew working, 84 leaf bursts in 2.5 minutes, 30–65 m away. 47 were branches the world snaps off by itself (crushed under a log, or poking into the ground; a background check), mostly on the crew's logs. 32 were the crew limbing, and 5 were crew trees landing. Each snapped branch played a full burst.
+  - **Fix:**
+    - Self-snapping branches puff leaves only within 20 m of you, once per check (`fx.world_snap_leaves`).
+    - Crew limbing shows leaves only within 30 m (`fx.crew_leaves`).
+    - A crew tree landing still shows its crown burst at any distance: one per tree, and it tells you a tree came down over there.
+    - Same 2.5 minutes after the fix: 3 bursts (the crew's trees landing). Your own trees look the same up close.
+  - `fx.trace_leaves 1` logs every leaf burst with its cause and distance, for checking.
+
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?
 - Skills per player or per team in co-op (team-wide for now, like upgrades).

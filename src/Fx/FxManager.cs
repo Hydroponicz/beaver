@@ -28,6 +28,17 @@ public partial class FxManager : Node3D
     private static readonly CVar<float> CrownBurst = new CVar<float>("fx.crown_burst", 1f, "Size of the leaf/twig/dust burst when a crown hits the ground (0 = off)", CVarFlags.Archive).WithRange(0f, 2f);
     private static readonly CVar<float> CrownSpeed = new CVar<float>("fx.crown_speed", 1f, "Launch speed multiplier of the crown burst").WithRange(0f, 5f);
 
+    private static readonly CVar<bool> TraceLeaves = new CVar<bool>("fx.trace_leaves", false, "Log every leaf burst: what caused it and how far from you");
+
+    /// <summary>Logs a leaf burst when fx.trace_leaves is on.</summary>
+    public static void Trace(string what, Vector3 at, string cause)
+    {
+        if (!TraceLeaves.Value) return;
+        var p = Beaver.Player.PlayerController.Local;
+        float d = p == null ? -1f : p.GlobalPosition.DistanceTo(at);
+        Log.Info($"[leaves] {what} {d:0} m away: {cause}");
+    }
+
     private const int CrownPoolSize = 3;
     private const int ChipPoolSize = 12;
     private const int DustPoolSize = 6;
