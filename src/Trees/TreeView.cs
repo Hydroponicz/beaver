@@ -143,6 +143,23 @@ public partial class TreeView : Node3D
         _trunk.Mesh = TrunkMeshBuilder.Build(grid, Span.Start, Span.End, _colors, capBottom: false, capTop: isStump, tree.Seed);
     }
 
+    public Color CrownColor => _colors.Crown;
+
+    /// <summary>Kick the wobble spring so the tree sways about <paramref name="peakDeg"/> degrees toward <paramref name="worldDir"/> (a hard hit).</summary>
+    public void WobbleDegrees(Vector3 worldDir, float peakDeg)
+    {
+        var localDir = GlobalBasis.Inverse() * worldDir;
+        localDir.Y = 0;
+        if (localDir.LengthSquared() < 1e-4f || peakDeg <= 0f) return;
+        var axis = Vector3.Up.Cross(localDir.Normalized());
+        // Fold the current sway into the new axis so a second hit adds to the first instead of resetting it.
+        float along = _swayAxis.Dot(axis);
+        _swayAngle *= along;
+        _swayVelocity *= along;
+        _swayAxis = axis;
+        _swayVelocity += Mathf.DegToRad(peakDeg) * Mathf.Sqrt(SwayStiffness.Value);
+    }
+
     /// <summary>Kick the wobble spring. <paramref name="worldDir"/> = direction the hit pushes the tree.</summary>
     public void Wobble(Vector3 worldDir, float strength)
     {
@@ -182,6 +199,22 @@ public partial class TreeView : Node3D
         _swayAngle = angle;
         _swayVelocity = 0f;
         _sway.Basis = new Basis(_swayAxis, _swayAngle);
+    }
+
+    /// <summary>Hand over the drawn tree (trunk + crown) to someone else, e.g. a run-over shrub's tumbling debris. The view draws nothing after.</summary>
+    public Node3D DetachVisual()
+    {
+        var visual = _sway;
+        visual.Basis = Basis.Identity;
+        _sway = new Node3D { Name = "Sway" };
+        AddChild(_sway);
+        _trunk = new MeshInstance3D();
+        _branches = new MeshInstance3D();
+        _sway.AddChild(_trunk);
+        _sway.AddChild(_branches);
+        _swayAngle = _swayVelocity = 0f;
+        _pushFrame = 0;
+        return visual;
     }
 
     public bool Pushed => _pushFrame != 0 && Engine.GetPhysicsFrames() - _pushFrame <= 1;

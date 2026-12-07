@@ -52,6 +52,11 @@ public partial class FxManager : Node3D
     private readonly List<AudioStreamPlayer3D> _audio = new();
     private readonly Queue<RigidBody3D> _chunks = new();
     private readonly Queue<RigidBody3D> _branches = new();
+    private readonly Queue<RigidBody3D> _plants = new();
+    private static readonly CVar<int> MaxPlants = new CVar<int>("fx.max_bushes", 10, "Max run-over shrubs tumbling around at once").WithRange(0, 200);
+    private static readonly CVar<float> PlantLife = new CVar<float>("fx.bush_life", 2.5f, "Seconds a run-over shrub tumbles before it shrinks away").WithRange(0.2f, 60f);
+    private static readonly CVar<float> PlantPop = new CVar<float>("fx.bush_pop", 2.5f, "Upward speed (m/s) a run-over shrub is thrown with").WithRange(0f, 30f);
+    private static readonly CVar<float> PlantCarry = new CVar<float>("fx.bush_carry", 0.8f, "Share of the vehicle's speed a run-over shrub is thrown with").WithRange(0f, 3f);
     private readonly List<(GpuParticles3D Leaves, GpuParticles3D Twigs, GpuParticles3D Ring)> _crown = new();
     private int _chipIndex, _dustIndex, _leafIndex, _audioIndex, _crownIndex;
 
@@ -334,6 +339,70 @@ public partial class FxManager : Node3D
         tween.TweenCallback(Callable.From(body.QueueFree));
     }
 
+    /// <summary>
+    /// A run-over shrub ragdolls: its whole visual tumbles away as a light physics body (like a cut branch),
+    /// then shrinks out. <paramref name="visual"/> is taken over (reparented). <paramref name="frame"/> = its base,
+    /// <paramref name="height"/> = how tall it is, <paramref name="by"/> = what ran it over (thrown along, can bat it again).
+    /// </summary>
+    public void PlantDebris(Node3D visual, Transform3D frame, float height, Vector3 pushDir, PhysicsBody3D? by)
+    {
+        if (MaxPlants.Value <= 0) { visual.QueueFree(); return; }
+        while (_plants.Count >= MaxPlants.Value)
+        {
+            var old = _plants.Dequeue();
+            if (IsInstanceValid(old)) old.QueueFree();
+        }
+        float mid = Mathf.Max(0.3f, height * 0.4f);
+        var body = new RigidBody3D
+        {
+            Name = "BushDebris",
+            Mass = 15f,
+            CollisionLayer = Layers.Debris,
+            CollisionMask = Layers.World | Layers.Trees | Layers.Vehicles,
+            PhysicsMaterialOverride = new PhysicsMaterial { Friction = 1f, Bounce = 0.15f },
+            AngularDamp = 1.2f,
+            LinearDamp = 0.3f,
+            CenterOfMassMode = RigidBody3D.CenterOfMassModeEnum.Custom,
+            CenterOfMass = new Vector3(0, mid, 0),
+        };
+        body.AddChild(new CollisionShape3D
+        {
+            Shape = new SphereShape3D { Radius = Mathf.Clamp(height * 0.25f, 0.2f, 0.45f) },
+            Position = new Vector3(0, mid, 0),
+        });
+        AddChild(body);
+        body.GlobalTransform = frame;
+        visual.Reparent(body, true);
+
+        Vector3 carry = by is RigidBody3D rb ? rb.LinearVelocity * PlantCarry.Value : Vector3.Zero;
+        Vector3 side = new((float)GD.RandRange(-1, 1), 0, (float)GD.RandRange(-1, 1));
+        body.LinearVelocity = carry + pushDir * 1.5f + side + Vector3.Up * PlantPop.Value;
+        // Tip over the way it was pushed, plus a random tumble.
+        Vector3 tip = Vector3.Up.Cross(pushDir).Normalized() * 5f;
+        body.AngularVelocity = tip + new Vector3((float)GD.RandRange(-3, 3), (float)GD.RandRange(-3, 3), (float)GD.RandRange(-3, 3));
+        if (by != null)
+        {
+            // Don't spawn inside the vehicle and get shot out; it can bat the shrub again a moment later.
+            body.AddCollisionExceptionWith(by);
+            GetTree().CreateTimer(0.35, false, true).Timeout += () =>
+            {
+                if (IsInstanceValid(body) && IsInstanceValid(by)) body.RemoveCollisionExceptionWith(by);
+            };
+        }
+        _plants.Enqueue(body);
+
+        var tween = body.CreateTween();
+        tween.TweenInterval(PlantLife.Value);
+        tween.TweenProperty(body, "scale", Vector3.One * 0.01f, 0.5f).SetEase(Tween.EaseType.In).SetTrans(Tween.TransitionType.Back);
+        Vector3 start = body.GlobalPosition;
+        Log.Debug($"Bush debris thrown at {body.LinearVelocity.Length():0.0} m/s");
+        tween.TweenCallback(Callable.From(() =>
+        {
+            Log.Debug($"Bush debris gone: travelled {start.DistanceTo(body.GlobalPosition):0.0} m, ended {body.LinearVelocity.Length():0.0} m/s");
+            body.QueueFree();
+        }));
+    }
+
     /// <summary>Dust cloud. <paramref name="halfLength"/> spreads it along a felled log.</summary>
     public void Dust(Vector3 point, float halfLength, float strength)
     {
@@ -383,16 +452,17 @@ public partial class FxManager : Node3D
     }
 
     /// <summary>Leafy burst out of a branch's foliage (limbing). Uses fx.crown_speed too.</summary>
-    public void Leaves(Vector3 center, float radius, Color color)
+    /// <summary>Leaf burst. <paramref name="speed"/> scales how hard they fly (low = leaves shaken loose, drifting down); <paramref name="amount"/> 0..1.</summary>
+    public void Leaves(Vector3 center, float radius, Color color, float speed = 1f, float amount = 1f)
     {
         var leaves = _leaves[_leafIndex];
         _leafIndex = (_leafIndex + 1) % LeafPoolSize;
         var pm = (ParticleProcessMaterial)leaves.ProcessMaterial;
         pm.EmissionSphereRadius = Mathf.Max(0.3f, radius * 0.6f);
         pm.Color = color.Darkened(0.05f);
-        pm.InitialVelocityMin = 3f * CrownSpeed.Value;
-        pm.InitialVelocityMax = 8f * CrownSpeed.Value;
-        Fire(leaves, center, Vector3.Zero, 1f);
+        pm.InitialVelocityMin = 3f * CrownSpeed.Value * speed;
+        pm.InitialVelocityMax = 8f * CrownSpeed.Value * speed;
+        Fire(leaves, center, Vector3.Zero, amount);
     }
 
     // ------------------------------------------------------------------ audio

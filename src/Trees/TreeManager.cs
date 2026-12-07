@@ -350,7 +350,8 @@ public partial class TreeManager : Node3D
 
     /// <summary>Who pushed a young tree over (set just before its CrushTreeCommand): its log won't collide with that vehicle.</summary>
     private PhysicsBody3D? _crusher;
-    private static readonly CVar<float> LogWobble = new CVar<float>("tree.log_wobble", 0.8f, "How hard a standing tree shakes when a log hits it (per m/s of impact)").WithRange(0f, 50f);
+    private Vector3 _crushDir;
+    private static readonly CVar<float> LogWobble = new CVar<float>("tree.log_wobble", 0.6f, "How far a standing tree sways when a log hits it (deg per m/s of impact, for a 200 kg log and a 50 cm trunk)").WithRange(0f, 50f);
 
     /// <summary>Push over a young tree or shrub (a vehicle or a log hit it). <paramref name="worldDir"/> = which way it goes down.</summary>
     public void Crush(TreeView view, Vector3 worldDir, PhysicsBody3D? by, int playerId)
@@ -360,6 +361,7 @@ public partial class TreeManager : Node3D
         // Knocked by a log, it hasn't been bent yet: start it on its way down instead of from upright.
         view.LeanAtLeast(worldDir, Mathf.DegToRad(25f));
         _crusher = by;
+        _crushDir = worldDir;
         try
         {
             Sim.Execute(new CrushTreeCommand(view.TreeId, angle), playerId);
@@ -374,9 +376,16 @@ public partial class TreeManager : Node3D
         var colors = TreeColors.For(def);
         var me = PlayerController.Local;
         var at = new Vector3(e.X, e.Y + (e.Flattened ? 0.7f : 1.2f), e.Z);
+        // A run-over shrub ragdolls away and despawns (like a cut branch), instead of just vanishing.
+        if (e.Flattened && _views.TryGetValue(e.TreeId, out var view) && IsInstanceValid(view))
+        {
+            var frame = view.GlobalTransform * new Transform3D(view.SwayBasis, Vector3.Zero);
+            var dir = _crushDir.LengthSquared() > 1e-4f ? _crushDir.Normalized() : Vector3.Forward;
+            if (FxManager.Instance is { } fx) fx.PlantDebris(view.DetachVisual(), frame, view.TrunkHeight, dir, _crusher);
+        }
         if (me != null && me.GlobalPosition.DistanceTo(at) > CrewLeaves.Value) return;
         FxManager.Trace("crushed", at, $"{e.Species} #{e.TreeId} pushed over");
-        FxManager.Instance?.Leaves(at, e.Flattened ? 0.9f : 0.6f, colors.Crown);
+        FxManager.Instance?.Leaves(at, e.Flattened ? 0.5f : 0.6f, colors.Crown);
         FxManager.Instance?.BranchSnap(at);
         if (!e.Flattened) FxManager.Instance?.Crack(at);
     }
@@ -395,7 +404,10 @@ public partial class TreeManager : Node3D
             Vector3 push = new Vector3(piece.LastImpactVelocity.X, 0, piece.LastImpactVelocity.Z);
             if (push.LengthSquared() < 1e-4f) push = hitTree.GlobalPosition - piece.GlobalPosition;
             float heft = Mathf.Clamp(Mathf.Sqrt(piece.Mass / 200f), 0.3f, 3f);
-            hitTree.Wobble(push.Normalized(), speed * LogWobble.Value * heft / Mathf.Clamp(hitTree.BaseRadius / 0.25f, 0.5f, 3f));
+            float deg = Mathf.Min(10f, speed * LogWobble.Value * heft / Mathf.Clamp(hitTree.BaseRadius / 0.25f, 0.5f, 3f));
+            hitTree.WobbleDegrees(push.Normalized(), deg);
+            if (deg > 3f)
+                FxManager.Instance?.Leaves(hitTree.GlobalPosition + Vector3.Up * hitTree.TrunkHeight * 0.7f, Mathf.Max(0.8f, hitTree.TrunkHeight * 0.12f), hitTree.CrownColor, 0.15f, Mathf.Clamp(deg / 10f, 0.2f, 1f));
         }
 
         var (a, b) = piece.AxisWorld();

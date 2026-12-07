@@ -347,6 +347,13 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
     - The bend is a stiff tilt from the base, not a curve. A real curve needs a bend shader on the shared tree material, which can come with the real Meshy tree assets.
     - Snapped saplings become logs and pile up a little along a new path. If that turns into clutter, they could be flattened like shrubs instead, or rot away after a while.
 
+- 2026-12-07 — **Shrubs ragdoll when run over; grazed shrubs recover; big trees react to hits.** Playtest requests: driving straight over a bush should send it tumbling like a cut branch and then despawn; grazing one should bend it, then let it spring back and recover, like a damage threshold. Hitting big trees, especially at full speed, should shake them and drop some leaves.
+  - **Run over (bent past 50°, `tree.bush_break`):** the shrub ragdolls. Its whole mesh becomes a light physics body that pops up, tips over the way it was pushed and is carried along at about the vehicle's speed (`fx.bush_carry`, `fx.bush_pop`). The skidder can bat it again. After 2.5 s (`fx.bush_life`) it shrinks away like a cut branch. At most 10 at once (`fx.max_bushes`). Measured: thrown at 5–7 m/s, tumbles about 7 m, nothing flung.
+  - **Grazed (bent less than that):** it takes damage, more the deeper it's bent and the faster you go (`tree.bush_damage`). It only gives way (ragdolls) once the damage adds up to 1, for example by grinding against it. Left alone, it stays drooped in proportion to its damage, then after 1.5 s (`tree.bush_recover_delay`) heals at 25% a second (`tree.bush_recover`) and straightens back up. Measured: clipping a shrub with the side of the skidder at full speed does 0.6 damage and a ~18° droop, and it's fully upright again about 4 s later. `tree.bushes` lists damaged shrubs.
+  - **Big trees, hit by a vehicle:** they now visibly sway: about 1° per m/s for a 50 cm trunk, more for thinner trees, at most 12° (`tree.bump_deg`, `tree.bump_max_deg`). Full speed into a mid-size pine sways it about 7°. Before this it was well under 1° and you couldn't see it. From 2 m/s up, leaves are shaken loose from the crown and drift down; more and higher the harder the hit (`tree.bump_leaves_speed`). The driver gets a thud, a camera shake (`tree.bump_shake`) and rumble.
+  - **Big trees, hit by a log:** they sway too (`tree.log_wobble`, now in degrees), with leaves on a hard hit.
+  - Young trees are unchanged: they still snap past 55° and spring back if you back off sooner.
+
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?
 - Skills per player or per team in co-op (team-wide for now, like upgrades).
