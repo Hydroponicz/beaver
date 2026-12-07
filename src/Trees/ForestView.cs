@@ -77,8 +77,8 @@ public partial class ForestView : Node3D
         // Build every prototype up front so the first sight of a variant doesn't hitch.
         foreach (string species in _gen.Species)
         {
-            TreePrototypes.Far(species);
-            for (int v = 0; v < Math.Max(1, _map.Params.VariantsPerSpecies); v++) TreePrototypes.Near(species, v);
+            if (TreeSpeciesDb.Get(species).IsCanopy) TreePrototypes.Far(species);
+            for (int v = 0; v < _gen.VariantsFor(species); v++) TreePrototypes.Near(species, v);
         }
     }
 
@@ -227,6 +227,8 @@ public partial class ForestView : Node3D
             foreach (var t in trees)
             {
                 tile.ById[t.SourceId] = t;
+                // Young trees and shrubs are too small to see from the far ranges: near chunks only (saves draw calls).
+                if (!TreeSpeciesDb.Get(t.Species).IsCanopy) continue;
                 if (!bySpecies.TryGetValue(t.Species, out var list)) bySpecies[t.Species] = list = new();
                 list.Add(t);
             }

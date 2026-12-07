@@ -38,6 +38,7 @@ public partial class GameWorld : Node3D
         AddChild(new Beaver.Trees.TreeManager { Name = "Trees" });
         AddChild(new Beaver.Workers.WorkerManager { Name = "Workers" });
         AddChild(new Beaver.Vehicles.VehicleManager { Name = "Vehicles" });
+        AddChild(new Beaver.Trees.BrushPusher { Name = "BrushPusher" });
         AddChild(new Beaver.UI.Hud { Name = "Hud" });
         // Log yard behind the spawn: sparse start area, the forest is in front.
         var yard = new Vector3(map.Params.YardX, 0, map.Params.YardZ);

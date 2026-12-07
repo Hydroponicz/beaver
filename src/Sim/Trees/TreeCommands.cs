@@ -178,6 +178,34 @@ public sealed record ForceFellCommand(int TreeId, float Height, float FallAngle)
 }
 
 /// <summary>
+/// Push over a young tree or shrub (species role "young" / "bush"): a vehicle drove into it or a log
+/// fell on it. Shrubs are flattened (removed); young trees snap just above the ground and fall toward
+/// FallAngle (tree-local, like <see cref="ChopCommand"/>). Canopy trees can't be pushed over.
+/// </summary>
+public sealed record CrushTreeCommand(int TreeId, float FallAngle) : ISimCommand
+{
+    /// <summary>Where a pushed-over young tree snaps (m above its base).</summary>
+    public const float SnapHeight = 0.12f;
+
+    public void Execute(SimContext ctx)
+    {
+        var tree = TreeClaims.Resolve(ctx, TreeId);
+        if (tree == null || tree.State != TreeState.Standing || tree.SpeciesDef.IsCanopy) return;
+        bool flatten = tree.SpeciesDef.IsBush;
+        ctx.Emit(new TreeCrushed(tree.Id, tree.Species, tree.X, tree.Y, tree.Z, flatten, ctx.PlayerId));
+        if (flatten)
+        {
+            ctx.State.Trees.Remove(tree);
+            ctx.Emit(new TreeRemoved(tree.Id));
+            return;
+        }
+        var grid = tree.EnsureGrid();
+        grid.Chop(SnapHeight, FallAngle, grid.OriginalRadius(grid.BandAt(SnapHeight)) * 0.8f, ChopRules.NotchHalfHeight.Value, ChopRules.NotchWiden.Value);
+        ChopCommand.Fell(ctx, tree, grid.BandAt(SnapHeight), FallAngle, directed: false);
+    }
+}
+
+/// <summary>
 /// Chop a branch off a felled tree (limbing). One hit per branch: limbing should feel like
 /// popping bubble wrap, not a chore. Standing trees can't be limbed (branches are out of reach).
 /// </summary>

@@ -9,6 +9,12 @@ public sealed record TreeRemoved(int TreeId) : SimEvent;
 public sealed record TreeClaimed(int SourceId, int TreeId) : SimEvent;
 public sealed record TreesCleared : SimEvent;
 
+/// <summary>
+/// A young tree or shrub was pushed over (by a vehicle or a falling log). A shrub is flattened and
+/// removed (a <see cref="TreeRemoved"/> follows); a young tree snaps at the base (a <see cref="TreeFelled"/> follows).
+/// </summary>
+public sealed record TreeCrushed(int TreeId, string Species, float X, float Y, float Z, bool Flattened, int PlayerId) : SimEvent;
+
 /// <summary>An axe/saw hit landed. PieceStart identifies which piece was hit.</summary>
 public sealed record TreeHit(int TreeId, int PieceStart, float Height, float Angle, float VolumeRemoved,
     HitQuality Quality, float RemainingFraction, int PlayerId, bool Saw = false) : SimEvent;

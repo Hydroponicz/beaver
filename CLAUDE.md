@@ -43,7 +43,7 @@ src/Input/       Godot           Actions, InputSetup (default bindings), InputDe
 src/Debug/       Godot           Console UI, perf overlay, engine/game console commands
 src/Player/      Godot           PlayerController (placeholder capsule), CameraRig (3rd/1st person), CameraOcclusion (pulls the camera in for trunks/branches/foliage), Knockdown (moving logs knock you over)
 src/World/       Godot           GameWorld (builds the scene from the generated map), TerrainView (chunked LOD terrain + collision), SellArea (log yard), ToolShed (opens the shop), ForemansOffice (opens the order board), Bunkhouse (woodcutters live here; opens the crew screen), Garage (vehicle bays + sales office; opens the garage shop)
-src/Trees/       Godot           TrunkMeshBuilder, BranchMeshBuilder, TreeView (standing), TreePiece (log), TreeManager, FellingGuide,
+src/Trees/       Godot           TrunkMeshBuilder, BranchMeshBuilder, TreeView (standing; bends), TreePiece (log), TreeManager, FellingGuide, BrushPusher (vehicles/players/logs bend and push over young trees and shrubs),
                                  ForestView (MultiMesh forest streaming + full-tree proxies), TreePrototypes (shared variant meshes)
 src/Tools/       Godot           IChopTool, AxeTool (swing state machine), ChainsawTool (continuous cuts + auto-limbing), ChopTargeting (raycast + aim assist), LogDragger (drag logs by the end)
 src/Workers/     Godot           WorkerManager (crew views, notices, worker.* commands), WorkerView (placeholder woodcutter)
@@ -51,8 +51,8 @@ src/Vehicles/    Godot           Skidder (raycast-vehicle physics, placeholder m
 src/Fx/          Godot           FxManager (pooled particles/audio), SynthSounds (placeholder audio)
 src/UI/          Godot           Hud (reticle, prompts, flashes), Hints (first-time hints), LogInfoCard (size/weight/value card + bucking preview), Compass (log yard marker), ShopMenu (upgrade shop: tool shed and garage counters), PauseMenu (resume/settings/save/new world/quit), UiStyle (shared menu look), Toasts (slide-in notices), UpgradeAlerts ("you can afford" notices), ChallengeTracker (level/XP + active challenges + taken orders), OrderBoard (Foreman's Office orders), CrewBoard + CrewPanel (bunkhouse: hire / haul / let go), SkillTree (K / D-pad up / pause menu)
 src/Sim/Trees/   PURE C#         TrunkGrid, Branches, TreeData, species db, ChopRules cvars, LogPricing, LogInfo (mass/value/weight class/split), tree commands/events
-src/Sim/World/   PURE C#         Noise, WorldParams, WorldMap (heightfield from seed), ForestGen (deterministic trees), TreeClaims
-data/            JSON            trees.json (species + branches), hints.json, world.json (map generation), upgrades.json (shop tracks + prices, which shop sells them), challenges.json (challenge ladders, rewards, XP curve), orders.json (order templates), skills.json (skill tree), workers.json (crew cap, wages, woodcutter speeds), vehicles.json (vehicles + winch, garage position and bays). Needs an export include filter before shipping.
+src/Sim/World/   PURE C#         Noise, WorldParams, WorldMap (heightfield from seed), ForestGen (deterministic trees; young trees and shrubs at forest edges), TreeClaims
+data/            JSON            trees.json (species + branches; role canopy/young/bush), hints.json, world.json (map generation), upgrades.json (shop tracks + prices, which shop sells them), challenges.json (challenge ladders, rewards, XP curve), orders.json (order templates), skills.json (skill tree), workers.json (crew cap, wages, woodcutter speeds), vehicles.json (vehicles + winch, garage position and bays). Needs an export include filter before shipping.
 tests/Beaver.Tests               xUnit tests for the PURE folders (has .gdignore)
 docs/                            Design docs
 ```

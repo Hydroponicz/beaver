@@ -23,7 +23,7 @@ public static class ChopTargeting
         Vector3 dir = -camera.GlobalBasis.Z;
         float length = from.DistanceTo(chest) + reach + 1f;
 
-        var query = PhysicsRayQueryParameters3D.Create(from, from + dir * length, Layers.Trees, new Godot.Collections.Array<Rid> { exclude });
+        var query = PhysicsRayQueryParameters3D.Create(from, from + dir * length, Layers.Choppable, new Godot.Collections.Array<Rid> { exclude });
         query.CollideWithAreas = true; // branch hitboxes are Area3Ds
         var hit = camera.GetWorld3D().DirectSpaceState.IntersectRay(query);
         if (hit.Count > 0)

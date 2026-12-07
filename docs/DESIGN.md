@@ -332,6 +332,21 @@ Byproducts (bark, chips, sawdust) can feed later production lines (e.g. pellets)
     - Same 2.5 minutes after the fix: 3 bursts (the crew's trees landing). Your own trees look the same up close.
   - `fx.trace_leaves 1` logs every leaf burst with its cause and distance, for checking.
 
+- 2026-12-07 — **Undergrowth at forest edges + trees that bend and get pushed over.** Request: smaller, skinnier trees around forest edges; trees that bend and react to impacts, so a skidder can push down small trees and brush to carve new paths.
+  - **New species** (`data/trees.json`, new `role` / `family` fields): `young_pine` and `young_birch` (3–6 m, 7–16 cm across) and `bush` (a 1.3–2.2 m shrub, worth nothing). Existing pine and birch are `role: canopy`.
+  - **Map generation:** undergrowth is thickest in a 40 m ring around the camp clearing and along the borders of clearings in the forest (where the patch noise thins out), with a little scattered inside the forest. It only fills slots the canopy left empty, so **existing saves keep exactly the same big trees**; they just gain brush around them. Young trees follow the same birch-low / pine-high rule. Tunables in `data/world.json` (`edgeBand`, `undergrowthEdge`, `undergrowthInside`, `bushShare`, `edgePatch*`, `undergrowthVariants`).
+  - **Pushing over (`BrushPusher`):** young trees and shrubs have no solid collider. Instead, each physics frame the game works out how far anything pressing on them bends them:
+    - A **skidder** bends a sapling ahead of the blade (or sideways when it only clips it). Past 55° a young tree snaps just above the ground and falls as a small log you can still sell; past 40° a shrub is flattened and gone. Each one pushes back a little (`tree.push_resist`, scales with trunk thickness³), so a thicket slows you a touch while a lone sapling hardly does. Back off before it breaks and it whips back upright.
+    - A **player on foot** brushes saplings aside (up to 25°), never breaks them, and walks through shrubs.
+    - A **moving log** (a tree you fell, or a log on the winch) snaps the saplings and shrubs it sweeps through.
+    - **Canopy trees stay solid.** Driving into one shakes it (`tree.bump_wobble`, thinner trees shake more), and a log hitting a standing tree shakes it too (`tree.log_wobble`).
+    - Sim command `CrushTreeCommand` / event `TreeCrushed`, so it's co-op ready. Like the other physics outcomes, in co-op only the host should decide it.
+  - **What stays the same:** the crew only fells canopy trees. You can still chop young trees with the axe; shrubs aren't targetable (they'd steal aim from the tree behind them).
+  - **Performance:** standing in the edge brush there are about 50 full-tree nodes nearby (was about 10); BrushPusher costs about 0.01 ms per frame. Forest draw calls went from about 550 to 840. Undergrowth is left out of the far forest (too small to see) and uses 2 mesh variants instead of 4. If that's too much on your GPU, `undergrowthVariants: 1` or a lower `undergrowthEdge` brings it down.
+  - **Claude's notes / open points for the producer:**
+    - The bend is a stiff tilt from the base, not a curve. A real curve needs a bend shader on the shared tree material, which can come with the real Meshy tree assets.
+    - Snapped saplings become logs and pile up a little along a new path. If that turns into clutter, they could be flattened like shrubs instead, or rot away after a while.
+
 ## Open questions
 - Day/night (20 min day + 10 min night): what do woodcutters do at night, and does night change anything for the player?
 - Skills per player or per team in co-op (team-wide for now, like upgrades).

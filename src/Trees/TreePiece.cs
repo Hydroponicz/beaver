@@ -49,6 +49,10 @@ public partial class TreePiece : RigidBody3D
 
     /// <summary>Raised (deferred, main thread) with contact point and impact speed.</summary>
     public event Action<TreePiece, Vector3, float>? Impact;
+    /// <summary>What the last <see cref="Impact"/> hit, and how the log was moving just before.</summary>
+    public Node? LastImpactCollider { get; private set; }
+    public Vector3 LastImpactVelocity { get; private set; }
+    private Vector3 _previousVelocityBefore;
 
     /// <summary>Heavier logs are damped less: drag grows with surface, mass with volume.</summary>
     private void ApplyDamping()
@@ -243,11 +247,14 @@ public partial class TreePiece : RigidBody3D
     public override void _IntegrateForces(PhysicsDirectBodyState3D state)
     {
         Vector3 v = state.LinearVelocity;
+        _previousVelocityBefore = _previousVelocity;
         float change = (_previousVelocity - v).Length();
         _previousVelocity = v;
         if (state.GetContactCount() == 0 || _impactCooldown > 0 || change < ImpactThreshold.Value) return;
         _impactCooldown = 0.25;
         Vector3 point = state.GetContactLocalPosition(0);
+        LastImpactCollider = state.GetContactColliderObject(0) as Node;
+        LastImpactVelocity = _previousVelocityBefore;
         CallDeferred(MethodName.RaiseImpact, point, change);
     }
 

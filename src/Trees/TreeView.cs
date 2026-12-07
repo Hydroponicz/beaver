@@ -18,6 +18,19 @@ public partial class TreeView : Node3D
     private static readonly CVar<float> SwayHit = new CVar<float>("tree.sway_hit", 0.6f, "Wobble per hit (deg/s impulse x100)").WithRange(0f, 20f);
 
     public int TreeId { get; private set; }
+    /// <summary>Young tree or shrub: no physical collider for vehicles/logs/players; bends and gets pushed over instead (BrushPusher).</summary>
+    public bool Pushable { get; private set; }
+    public bool IsBush { get; private set; }
+    public bool Standing { get; private set; }
+    /// <summary>Trunk height and base radius (m) while standing.</summary>
+    public float TrunkHeight { get; private set; }
+    public float BaseRadius { get; private set; }
+    /// <summary>Current lean of the tree (local), from wobble or being pushed.</summary>
+    public Basis SwayBasis => _sway.Basis;
+    public float SwayAngle => _swayAngle;
+    private ulong _pushFrame;
+    private float _pushAngle;
+    private Vector3 _pushAxis = Vector3.Right;
     public StaticBody3D Body { get; private set; } = null!;
     public TrunkSpan Span { get; private set; } = new(0, 1);
 
@@ -51,6 +64,8 @@ public partial class TreeView : Node3D
         Rotation = new Vector3(0, tree.Yaw, 0);
         var def = tree.SpeciesDef;
         _colors = TreeColors.For(def);
+        Pushable = !def.IsCanopy;
+        IsBush = def.IsBush;
 
         _sway = new Node3D { Name = "Sway" };
         AddChild(_sway);
@@ -59,7 +74,7 @@ public partial class TreeView : Node3D
         _branches = new MeshInstance3D { Name = "Branches", MaterialOverride = TrunkMeshBuilder.Material };
         _sway.AddChild(_branches);
 
-        Body = new StaticBody3D { Name = "Body", CollisionLayer = Layers.Trees, CollisionMask = 0 };
+        Body = new StaticBody3D { Name = "Body", CollisionLayer = IsBush ? 0u : Pushable ? Layers.Brush : Layers.Trees, CollisionMask = 0 };
         _shape = new CollisionShape3D();
         Body.AddChild(_shape);
         AddChild(Body);
@@ -107,6 +122,10 @@ public partial class TreeView : Node3D
         }
 
         float height = Span.Length * grid.BandHeight;
+        Standing = tree.State == TreeState.Standing;
+        TrunkHeight = height;
+        BaseRadius = grid.BaseRadius;
+        if (!Standing) { _swayAngle = _swayVelocity = 0f; _pushFrame = 0; _sway.Basis = Basis.Identity; }
         if (height <= 0.001f) { _shape.Disabled = true; return; }
         _shape.Disabled = false;
         _shape.Shape = new CylinderShape3D { Radius = grid.BaseRadius, Height = height };
@@ -134,10 +153,57 @@ public partial class TreeView : Node3D
         _swayVelocity += SwayHit.Value * 0.01f * strength;
     }
 
+    /// <summary>
+    /// Hold the tree bent over by <paramref name="angle"/> (rad), leaning toward <paramref name="worldDir"/>, for this
+    /// physics frame. Call every physics frame while something presses on it; released, it springs back.
+    /// </summary>
+    public void Push(Vector3 worldDir, float angle)
+    {
+        var localDir = GlobalBasis.Inverse() * worldDir;
+        localDir.Y = 0;
+        if (localDir.LengthSquared() < 1e-6f) return;
+        ulong frame = Engine.GetPhysicsFrames();
+        var axis = Vector3.Up.Cross(localDir.Normalized());
+        // Several pushers in one frame: the deepest wins.
+        if (_pushFrame == frame && angle <= _pushAngle) return;
+        _pushFrame = frame;
+        _pushAngle = angle;
+        _pushAxis = axis;
+    }
+
+    /// <summary>Lean the tree over right now (no easing), toward <paramref name="worldDir"/>, if it isn't leaning that far already.</summary>
+    public void LeanAtLeast(Vector3 worldDir, float angle)
+    {
+        if (Mathf.Abs(_swayAngle) >= angle) return;
+        var localDir = GlobalBasis.Inverse() * worldDir;
+        localDir.Y = 0;
+        if (localDir.LengthSquared() < 1e-6f) return;
+        _swayAxis = Vector3.Up.Cross(localDir.Normalized());
+        _swayAngle = angle;
+        _swayVelocity = 0f;
+        _sway.Basis = new Basis(_swayAxis, _swayAngle);
+    }
+
+    public bool Pushed => _pushFrame != 0 && Engine.GetPhysicsFrames() - _pushFrame <= 1;
+
     public override void _Process(double delta)
     {
-        if (_swayAngle == 0 && _swayVelocity == 0) return;
         float dt = (float)delta;
+        if (Pushed)
+        {
+            // Held bent. Follow the push quickly (not instantly, so it doesn't snap) and remember how fast
+            // it moved, so letting go carries on into the spring-back whip.
+            var current = _swayAxis * _swayAngle;
+            var target = _pushAxis * _pushAngle;
+            var next = current.Lerp(target, 1f - Mathf.Exp(-dt * 25f));
+            float angle = next.Length();
+            _swayVelocity = dt > 0 ? (angle - _swayAngle) / dt : 0f;
+            if (angle > 1e-4f) _swayAxis = next / angle;
+            _swayAngle = angle;
+            _sway.Basis = new Basis(_swayAxis, _swayAngle);
+            return;
+        }
+        if (_swayAngle == 0 && _swayVelocity == 0) return;
         float accel = -SwayStiffness.Value * _swayAngle - SwayDamping.Value * _swayVelocity;
         _swayVelocity += accel * dt;
         _swayAngle += _swayVelocity * dt;

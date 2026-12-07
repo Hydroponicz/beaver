@@ -69,6 +69,7 @@ public partial class TreeManager : Node3D
         Events.Subscribe<StateLoaded>(OnStateLoaded);
         Events.Subscribe<TreeHit>(OnHit);
         Events.Subscribe<TreeFelled>(OnFelled);
+        Events.Subscribe<TreeCrushed>(OnCrushed);
         Events.Subscribe<LogSplit>(OnSplit);
         Events.Subscribe<BranchCut>(OnBranchCut);
         Events.Subscribe<PieceLimbed>(OnPieceLimbed);
@@ -91,6 +92,7 @@ public partial class TreeManager : Node3D
         Events.Unsubscribe<StateLoaded>(OnStateLoaded);
         Events.Unsubscribe<TreeHit>(OnHit);
         Events.Unsubscribe<TreeFelled>(OnFelled);
+        Events.Unsubscribe<TreeCrushed>(OnCrushed);
         Events.Unsubscribe<LogSplit>(OnSplit);
         Events.Unsubscribe<BranchCut>(OnBranchCut);
         Events.Unsubscribe<PieceLimbed>(OnPieceLimbed);
@@ -145,7 +147,7 @@ public partial class TreeManager : Node3D
     public IEnumerable<TrunkTargetInfo> Targets()
     {
         foreach (var v in _views.Values)
-            if (v.Span.Length > 0)
+            if (v.Span.Length > 0 && !v.IsBush) // shrubs aren't timber: vehicles flatten them
                 yield return new TrunkTargetInfo(v.Body, v.TreeId, v.Span.Start, v.Span.Start * TrunkGrid.DefaultBandHeight, v.Span.End * TrunkGrid.DefaultBandHeight, v.Body.GetChild<CollisionShape3D>(0).Shape is CylinderShape3D c ? c.Radius : 0.25f);
         foreach (var p in _pieces.Values)
             yield return new TrunkTargetInfo(p, p.TreeId, p.Span.Start, p.Span.Start * p.BandHeight, p.Span.End * p.BandHeight, p.Radius);
@@ -303,11 +305,15 @@ public partial class TreeManager : Node3D
         if (tree == null || !_views.TryGetValue(e.TreeId, out var view)) return;
         Log.Debug($"Tree #{tree.Id} felled at band {e.FellBand}, {(e.Directed ? "directed" : "not directed")}, fall {Mathf.RadToDeg(e.FallAngle):0}°, face {(tree.FaceAngle is float f ? Mathf.RadToDeg(f).ToString("0") : "-")}°");
         var logSpan = tree.Pieces.FirstOrDefault(p => !p.IsStump);
+        // A young tree pushed over by a vehicle is already bent: the log starts where it was drawn, not upright
+        // (upright it would start inside the vehicle).
+        var logFrame = view.GlobalTransform * new Transform3D(view.SwayBasis, Vector3.Zero);
         view.Rebuild(tree); // now a stump
 
         if (logSpan != null)
         {
-            var piece = AddPiece(tree, logSpan, view.GlobalTransform);
+            var piece = AddPiece(tree, logSpan, logFrame);
+            if (_crusher != null && IsInstanceValid(_crusher)) piece.AddCollisionExceptionWith(_crusher);
 
             // Hinge on the stump: the tree tips toward the face notch, then tears free.
             var localDir = new Vector3(Mathf.Cos(e.FallAngle), 0, Mathf.Sin(e.FallAngle));
@@ -342,6 +348,39 @@ public partial class TreeManager : Node3D
         }
     }
 
+    /// <summary>Who pushed a young tree over (set just before its CrushTreeCommand): its log won't collide with that vehicle.</summary>
+    private PhysicsBody3D? _crusher;
+    private static readonly CVar<float> LogWobble = new CVar<float>("tree.log_wobble", 0.8f, "How hard a standing tree shakes when a log hits it (per m/s of impact)").WithRange(0f, 50f);
+
+    /// <summary>Push over a young tree or shrub (a vehicle or a log hit it). <paramref name="worldDir"/> = which way it goes down.</summary>
+    public void Crush(TreeView view, Vector3 worldDir, PhysicsBody3D? by, int playerId)
+    {
+        var local = view.GlobalBasis.Inverse() * worldDir;
+        float angle = Mathf.Atan2(local.Z, local.X);
+        // Knocked by a log, it hasn't been bent yet: start it on its way down instead of from upright.
+        view.LeanAtLeast(worldDir, Mathf.DegToRad(25f));
+        _crusher = by;
+        try
+        {
+            Sim.Execute(new CrushTreeCommand(view.TreeId, angle), playerId);
+            Game.Instance.PumpSimEvents();
+        }
+        finally { _crusher = null; }
+    }
+
+    private void OnCrushed(TreeCrushed e)
+    {
+        var def = TreeSpeciesDb.Get(e.Species);
+        var colors = TreeColors.For(def);
+        var me = PlayerController.Local;
+        var at = new Vector3(e.X, e.Y + (e.Flattened ? 0.7f : 1.2f), e.Z);
+        if (me != null && me.GlobalPosition.DistanceTo(at) > CrewLeaves.Value) return;
+        FxManager.Trace("crushed", at, $"{e.Species} #{e.TreeId} pushed over");
+        FxManager.Instance?.Leaves(at, e.Flattened ? 0.9f : 0.6f, colors.Crown);
+        FxManager.Instance?.BranchSnap(at);
+        if (!e.Flattened) FxManager.Instance?.Crack(at);
+    }
+
     private void OnPieceImpact(TreePiece piece, Vector3 point, float speed)
     {
         var tree = Data(piece.TreeId);
@@ -349,6 +388,15 @@ public partial class TreeManager : Node3D
         var colors = TreeColors.For(tree.SpeciesDef);
         float strength = Mathf.Clamp(speed / 8f, 0.15f, 1.5f);
         bool first = !piece.Landed && speed > 3f;
+
+        // Hit a standing tree: it shakes (a big log harder than a small one).
+        if (piece.LastImpactCollider is StaticBody3D body && body.GetParent() is TreeView hitTree && hitTree.Standing && IsInstanceValid(hitTree))
+        {
+            Vector3 push = new Vector3(piece.LastImpactVelocity.X, 0, piece.LastImpactVelocity.Z);
+            if (push.LengthSquared() < 1e-4f) push = hitTree.GlobalPosition - piece.GlobalPosition;
+            float heft = Mathf.Clamp(Mathf.Sqrt(piece.Mass / 200f), 0.3f, 3f);
+            hitTree.Wobble(push.Normalized(), speed * LogWobble.Value * heft / Mathf.Clamp(hitTree.BaseRadius / 0.25f, 0.5f, 3f));
+        }
 
         var (a, b) = piece.AxisWorld();
         FxManager.Instance?.Dust(first ? (a + b) * 0.5f : point, first ? (a - b).Length() * 0.5f : 0.5f, strength);
@@ -693,6 +741,22 @@ public partial class TreeManager : Node3D
         Game.Instance.Sim.Execute(cmd);
         Game.Instance.PumpSimEvents();
         return $"Spawned {species} ({cmd.Height:0.0} m tall, {cmd.Radius * 200:0} cm across).";
+    }
+
+    [ConCommand("tree.spawn_at", "Spawn a tree at a spot: tree.spawn_at <species> <x> <z> [size 0..1, 0 = random]")]
+    private static string SpawnAt(string species, float x, float z, float size = 0f)
+    {
+        if (!TreeSpeciesDb.Has(species)) return $"Unknown species '{species}'. Known: {string.Join(", ", TreeSpeciesDb.All.Select(s => s.Id))}";
+        var cmd = SpawnTreeCommand.Random(species, x, Game.Instance.Sim.World.Height(x, z), z, new Random());
+        if (size > 0f)
+        {
+            var def = TreeSpeciesDb.Get(species);
+            float t = Mathf.Clamp(size, 0f, 1f);
+            cmd = cmd with { Height = Mathf.Lerp(def.HeightMin, def.HeightMax, t), Radius = Mathf.Lerp(def.RadiusMin, def.RadiusMax, t) };
+        }
+        Game.Instance.Sim.Execute(cmd);
+        Game.Instance.PumpSimEvents();
+        return $"Spawned {species} at ({x:0.0}, {z:0.0}), {cmd.Height:0.0} m tall, {cmd.Radius * 200:0} cm across.";
     }
 
     [ConCommand("tree.forest", "Spawn trees in a ring around the player: tree.forest [count] [radius]")]

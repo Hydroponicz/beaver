@@ -1,6 +1,9 @@
 // Tree species. Colors are hex. Hardness divides the axe bite (higher = more hits).
 // pricePerM3: sale price of a limbed log per cubic metre (unlimbed logs sell for econ.unlimbed_mult of that).
 // Branches: layout whorl (rings) or spiral; length is a fraction of crown height; pitch in degrees.
+// role: "canopy" (big forest trees, the default), "young" (small skinny trees at forest edges and in the
+// understory; thin enough for a vehicle to push over) or "bush" (undergrowth: vehicles crush it flat, no log).
+// family: the canopy species it belongs with (picks pine on slopes, birch in the valley).
 {
   "species": [
     {
@@ -20,6 +23,33 @@
       "branchStart": 0.5, "branchEnd": 0.86, "branchPitch": 38, "branchLength": 0.42, "branchThickness": 0.35, "foliageScale": 0.55,
       "hardness": 0.85, "density": 640, "pricePerM3": 60,
       "barkColor": "#D9D4C7", "woodColor": "#F2DFB8", "heartColor": "#D9B98A", "crownColor": "#6E9A3E"
+    },
+    {
+      "id": "young_pine", "name": "Young Pine", "role": "young", "family": "pine",
+      "heightMin": 3.5, "heightMax": 6, "radiusMin": 0.045, "radiusMax": 0.08,
+      "topRadiusFactor": 0.25, "crownStart": 0.15, "crownShape": "cone",
+      "branchLayout": "whorl", "branchCountMin": 9, "branchCountMax": 12, "whorlSize": 3,
+      "branchStart": 0.16, "branchEnd": 0.85, "branchPitch": -6, "branchLength": 0.36, "branchThickness": 0.35, "foliageScale": 0.7,
+      "hardness": 0.8, "density": 520, "pricePerM3": 40,
+      "barkColor": "#6A4C36", "woodColor": "#EBC98F", "heartColor": "#D8A866", "crownColor": "#3A6B42"
+    },
+    {
+      "id": "young_birch", "name": "Young Birch", "role": "young", "family": "birch",
+      "heightMin": 3, "heightMax": 5.5, "radiusMin": 0.035, "radiusMax": 0.06,
+      "topRadiusFactor": 0.35, "crownStart": 0.3, "crownShape": "round",
+      "branchLayout": "spiral", "branchCountMin": 5, "branchCountMax": 7,
+      "branchStart": 0.32, "branchEnd": 0.88, "branchPitch": 45, "branchLength": 0.48, "branchThickness": 0.4, "foliageScale": 0.6,
+      "hardness": 0.7, "density": 640, "pricePerM3": 60,
+      "barkColor": "#E3DED2", "woodColor": "#F2DFB8", "heartColor": "#E0C69A", "crownColor": "#7AA646"
+    },
+    {
+      "id": "bush", "name": "Shrub", "role": "bush",
+      "heightMin": 1.3, "heightMax": 2.2, "radiusMin": 0.035, "radiusMax": 0.05,
+      "topRadiusFactor": 0.5, "crownStart": 0.05, "crownShape": "round",
+      "branchLayout": "spiral", "branchCountMin": 6, "branchCountMax": 8,
+      "branchStart": 0.12, "branchEnd": 0.7, "branchPitch": 40, "branchLength": 0.75, "branchThickness": 0.5, "foliageScale": 0.95,
+      "hardness": 0.5, "density": 500, "pricePerM3": 0,
+      "barkColor": "#4E3B2C", "woodColor": "#D9C097", "heartColor": "#B8935C", "crownColor": "#3F6A34"
     }
   ]
 }

@@ -65,7 +65,7 @@ public class WorldTests
                 float d = map.DistanceToYard(x, z);
                 if (d < minD || d >= maxD) continue;
                 chunks++;
-                trees += map.Forest.TreesInChunk(cx, cz).Count;
+                trees += map.Forest.TreesInChunk(cx, cz).Count(t => TreeSpeciesDb.Get(t.Species).IsCanopy);
             }
             return chunks == 0 ? 0 : trees / chunks;
         }
@@ -81,9 +81,47 @@ public class WorldTests
         var map = new WorldMap(5, 1024, P);
         var all = Enumerable.Range(0, map.Forest.ChunksPerSide * map.Forest.ChunksPerSide)
             .SelectMany(i => map.Forest.TreesInChunk(i % map.Forest.ChunksPerSide, i / map.Forest.ChunksPerSide)).ToList();
+        all = all.Where(t => TreeSpeciesDb.Get(t.Species).IsCanopy).ToList();
         float near = all.Where(t => map.DistanceToYard(t.X, t.Z) < 150).Average(t => t.Scale);
         float far = all.Where(t => map.DistanceToYard(t.X, t.Z) > 300).Average(t => t.Scale);
         Assert.True(far > near + 0.4f, $"near {near}, far {far}");
+    }
+
+    private static System.Collections.Generic.List<ForestTree> AllTrees(WorldMap map) =>
+        Enumerable.Range(0, map.Forest.ChunksPerSide * map.Forest.ChunksPerSide)
+            .SelectMany(i => map.Forest.TreesInChunk(i % map.Forest.ChunksPerSide, i / map.Forest.ChunksPerSide)).ToList();
+
+    [Fact]
+    public void Young_Trees_And_Shrubs_Gather_At_The_Forest_Edge()
+    {
+        var map = new WorldMap(11, 1024, P);
+        var all = AllTrees(map);
+        bool Under(ForestTree t) => !TreeSpeciesDb.Get(t.Species).IsCanopy;
+        Assert.Contains(all, t => TreeSpeciesDb.Get(t.Species).IsBush);
+        Assert.Contains(all, t => TreeSpeciesDb.Get(t.Species).Role == "young");
+        Assert.DoesNotContain(all, t => Under(t) && map.DistanceToYard(t.X, t.Z) < P.ClearRadius);
+
+        // Share of undergrowth among everything in the camp edge ring vs deep in the forest.
+        double Share(float minD, float maxD)
+        {
+            var ring = all.Where(t => map.DistanceToYard(t.X, t.Z) is var d && d >= minD && d < maxD).ToList();
+            return ring.Count == 0 ? 0 : ring.Count(Under) / (double)ring.Count;
+        }
+        double edge = Share(P.ClearRadius, P.ClearRadius + P.EdgeBand * 0.6f), deep = Share(250, 380);
+        Assert.True(edge > 0.5, $"edge ring should be mostly undergrowth, was {edge:P0}");
+        Assert.True(edge > deep * 2, $"edge {edge:P0} vs deep {deep:P0}");
+    }
+
+    [Fact]
+    public void Undergrowth_Is_Small()
+    {
+        var map = new WorldMap(12, 1024, P);
+        foreach (var t in AllTrees(map).Where(t => !TreeSpeciesDb.Get(t.Species).IsCanopy).Take(200))
+        {
+            var (h, r) = ForestGen.BaseSize(TreeSpeciesDb.Get(t.Species));
+            Assert.InRange(h * t.Scale, 1f, 7f);
+            Assert.InRange(r * t.Scale, 0.02f, 0.1f);
+        }
     }
 
     [Fact]

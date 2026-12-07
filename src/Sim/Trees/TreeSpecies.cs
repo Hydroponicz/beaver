@@ -9,6 +9,16 @@ public sealed class TreeSpecies
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    /// <summary>
+    /// What the forest uses it for: "canopy" (the big trees, everywhere), "young" (small, skinny trees at forest
+    /// edges and in the understory) or "bush" (undergrowth: crushed flat by vehicles, leaves no log).
+    /// </summary>
+    public string Role { get; set; } = "canopy";
+    /// <summary>Which canopy species it grows into (young pine → "pine"); picks species by terrain. Defaults to the id.</summary>
+    public string Family { get; set; } = "";
+    public bool IsBush => string.Equals(Role, "bush", StringComparison.OrdinalIgnoreCase);
+    public bool IsCanopy => string.Equals(Role, "canopy", StringComparison.OrdinalIgnoreCase);
+    public string FamilyOrId => string.IsNullOrEmpty(Family) ? Id : Family;
     public float HeightMin { get; set; } = 8;
     public float HeightMax { get; set; } = 12;
     public float RadiusMin { get; set; } = 0.22f;

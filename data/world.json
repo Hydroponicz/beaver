@@ -14,5 +14,10 @@
   "minDensity": 0.002, "maxDensity": 0.032, "denseDistance": 750,
   "nearScale": 0.85, "farScale": 1.9, "bigDistance": 950,
   "patchScale": 200, "patchStrength": 0.75, "maxSlope": 42, "birchLine": 140,
-  "variantsPerSpecies": 4
+  "variantsPerSpecies": 4,
+
+  // Undergrowth: young trees and shrubs (trees.json species with role "young"/"bush"), thickest
+  // in a ring around the camp clearing and along the border of clearings; a little inside the forest.
+  "edgeBand": 40, "undergrowthEdge": 0.03, "undergrowthInside": 0.006, "bushShare": 0.45,
+  "edgePatchLow": 0.1, "edgePatchMid": 0.45, "edgePatchHigh": 0.9
 }

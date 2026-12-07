@@ -8,6 +8,10 @@ public static class Layers
     public const uint Debris = 4;
     public const uint Player = 8;
     public const uint Vehicles = 16;
+    /// <summary>Young trees and shrubs (standing). Nothing collides with them physically: vehicles, logs and players push them over or aside (BrushPusher). Tools still target them.</summary>
+    public const uint Brush = 32;
+    /// <summary>What the axe, saw and info card aim at.</summary>
+    public const uint Choppable = Trees | Brush;
 }
 
 /// <summary>Render (visual) layer bit masks.</summary>

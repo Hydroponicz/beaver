@@ -61,6 +61,21 @@ public sealed class WorldParams
     public float BirchLine { get; set; } = 140f;
     public int VariantsPerSpecies { get; set; } = 4;
 
+    // ---- undergrowth: young trees and shrubs (species with role "young" / "bush")
+    /// <summary>Width (m) of the forest-edge ring around the camp clearing, starting at ClearRadius.</summary>
+    public float EdgeBand { get; set; } = 40f;
+    /// <summary>Undergrowth per m² at a forest edge (camp ring or the border of a clearing) and inside the forest.</summary>
+    public float UndergrowthEdge { get; set; } = 0.03f;
+    public float UndergrowthInside { get; set; } = 0.006f;
+    /// <summary>Share of undergrowth that is shrubs (the rest are young trees).</summary>
+    public float BushShare { get; set; } = 0.45f;
+    /// <summary>Mesh variants per undergrowth species (fewer than canopy: each variant is a draw call per chunk).</summary>
+    public int UndergrowthVariants { get; set; } = 2;
+    /// <summary>Clearing borders: patch thickness (0 = open clearing, 1 = normal forest, 1.6 = thicket) that counts as an edge: rises from Low, peaks at Mid, gone by High.</summary>
+    public float EdgePatchLow { get; set; } = 0.1f;
+    public float EdgePatchMid { get; set; } = 0.45f;
+    public float EdgePatchHigh { get; set; } = 0.9f;
+
     public static WorldParams FromJson(string json) =>
         JsonSerializer.Deserialize<WorldParams>(json, new JsonSerializerOptions
         {

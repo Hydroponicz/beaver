@@ -355,4 +355,38 @@ public class TreeTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void Crushing_Fells_Young_Trees_Flattens_Shrubs_And_Spares_Canopy()
+    {
+        var sim = new Simulation();
+        sim.Execute(new SpawnTreeCommand("young_pine", 0, 0, 0, 0, 4f, 0.06f, 1));
+        sim.Execute(new SpawnTreeCommand("bush", 3, 0, 0, 0, 1.6f, 0.04f, 2));
+        sim.Execute(new SpawnTreeCommand("pine", 6, 0, 0, 0, 12f, 0.25f, 3));
+        int young = sim.State.Trees[0].Id, bush = sim.State.Trees[1].Id, pine = sim.State.Trees[2].Id;
+        var events = new System.Collections.Generic.List<SimEvent>();
+        sim.DrainEvents(events);
+        events.Clear();
+
+        sim.Execute(new CrushTreeCommand(young, 1f));
+        sim.Execute(new CrushTreeCommand(bush, 0f));
+        sim.Execute(new CrushTreeCommand(pine, 0f));
+        sim.DrainEvents(events);
+
+        Assert.Equal(TreeState.Felled, sim.State.Trees.Single(t => t.Id == young).State);
+        Assert.DoesNotContain(sim.State.Trees, t => t.Id == bush);
+        Assert.Equal(TreeState.Standing, sim.State.Trees.Single(t => t.Id == pine).State);
+        Assert.Equal(2, events.OfType<TreeCrushed>().Count());
+        Assert.Single(events.OfType<TreeFelled>(), e => e.TreeId == young && e.FellBand <= 3);
+        Assert.Single(events.OfType<TreeRemoved>(), e => e.TreeId == bush);
+    }
+
+    [Fact]
+    public void Undergrowth_Species_Have_Roles()
+    {
+        Assert.True(TreeSpeciesDb.Get("pine").IsCanopy);
+        Assert.Equal("young", TreeSpeciesDb.Get("young_pine").Role);
+        Assert.Equal("pine", TreeSpeciesDb.Get("young_pine").FamilyOrId);
+        Assert.True(TreeSpeciesDb.Get("bush").IsBush);
+    }
 }

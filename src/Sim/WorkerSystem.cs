@@ -320,6 +320,7 @@ public sealed class WorkerSystem : ISimSystem
             foreach (var t in forest.TreesInChunk(cx, cz))
             {
                 if (state.ClaimedSources.Contains(t.SourceId) || reserved.Contains(t.SourceId)) continue;
+                if (!TreeSpeciesDb.Get(t.Species).IsCanopy) continue; // woodcutters fell timber, not saplings and shrubs
                 float d = MathF.Sqrt((t.X - yx) * (t.X - yx) + (t.Z - yz) * (t.Z - yz));
                 if (d > radius || d >= bestD) continue;
                 if (world.Slope(t.X, t.Z) > S.MaxSlope) continue;

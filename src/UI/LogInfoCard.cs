@@ -155,7 +155,7 @@ public partial class LogInfoCard : Control
         if (cam == null) return null;
         var from = cam.GlobalPosition;
         var to = from - cam.GlobalBasis.Z * (InspectRange.Value + player.GlobalPosition.DistanceTo(from));
-        var query = PhysicsRayQueryParameters3D.Create(from, to, Layers.Trees, new Godot.Collections.Array<Rid> { player.GetRid() });
+        var query = PhysicsRayQueryParameters3D.Create(from, to, Layers.Choppable, new Godot.Collections.Array<Rid> { player.GetRid() });
         var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(query);
         if (hit.Count == 0 || hit["collider"].AsGodotObject() is not Node node) return null;
         if (((Vector3)hit["position"]).DistanceTo(player.GlobalPosition) > InspectRange.Value) return null;
